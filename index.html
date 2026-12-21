@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>英文檢定練習站</title>
+<meta name="claude:search" content="一個英文檢定練習網站，涵蓋多益 TOEIC、雅思 IELTS、托福 TOEFL、全民英檢 GEPT 四種考試，並依等級分題庫（多益證書顏色、雅思 band、托福 1–6 分、全民英檢初級到高級）。有單字、片語、文法、口說、聽力、短題練習、長題組練習、照正式題型與計時的仿真模擬考，以及間隔重複的記憶複習。聽力可選美、英、澳、加、紐等多國口音，語音隨時可暫停或停止，並有快捷鍵、每日練習計數與未完成模擬考的自動存檔。像是線上題庫、單字卡與模考系統的綜合學習平台。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1b3fd1">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#13151b);--ink:light-dark(#15171c,#eef0f5);--mute:light-dark(#5b6170,#a2a8b6);--line:light-dark(#e3e6ee,#2a2e38);--card:light-dark(#f5f7fb,#1b1e26);--band:light-dark(#1b3fd1,#16257a);--hot:#ff6b3d;--ok:light-dark(#11804a,#4fd08c);--bad:light-dark(#c62828,#ff7a7a);--ex:#1d6fd6}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","Outfit",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Outfit","Noto Sans TC",sans-serif;line-height:1.15;margin:0}
+button{font:inherit;cursor:pointer;color:inherit}button:disabled{cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}.scroll{overflow-x:auto}
+body.examing .bar,body.examing .lvsec,body.examing #exams,body.examing .setrow{display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--band);color:#fff;padding:28px 0 0}
+header h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+header p{margin:8px 0 22px;color:#d6defc;max-width:680px}
+.exams{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.exams button{border:0;border-radius:14px 14px 0 0;padding:16px 16px 18px;text-align:left;background:rgba(255,255,255,.1);color:#fff;min-height:96px}
+.exams button b{display:block;font:800 clamp(20px,2.6vw,28px)/1.1 "Outfit","Noto Sans TC",sans-serif}
+.exams button span{font-size:13px;color:#cfd8ff}
+.exams button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.exams button[aria-pressed=true] span{color:var(--mute)}.exams button[aria-pressed=true] b{color:var(--ex)}
+body.examing header{padding-bottom:20px}
+@media(max-width:640px){.exams{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:14px}.exams button{border-radius:12px;min-height:76px}}
+</style>
+<header><div class="wrap">
+  <h1>英文檢定練習站</h1>
+  <p>多益、雅思、托福、全民英檢一次練：依等級分題庫，長短題分開練、照正式規格的模擬考，還會在對的時間把你快忘記的題目再考一次。</p>
+  <div class="exams" id="exams"></div>
+</div></header>
+
+<style>
+.lvsec{padding:22px 0 8px}
+.lvhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:12px}.lvhead h2{font-size:22px}.lvhead p{margin:0;color:var(--mute);font-size:14px}
+.lvrow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px}
+.lvrow button{position:relative;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:14px 14px 12px;text-align:left;min-height:84px}
+.lvrow button:hover{border-color:var(--ex)}.lvrow button[aria-pressed=true]{border-color:var(--ex);background:color-mix(in srgb,var(--ex) 9%,var(--bg))}
+.lvrow i{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-1px;margin-right:8px;box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--line)}
+.lvrow b{font:700 18px "Outfit","Noto Sans TC",sans-serif}.lvrow span{display:block;font-size:13px;color:var(--mute);margin-top:4px}
+.lvrow em{position:absolute;top:-10px;right:10px;font-style:normal;font-size:12px;font-weight:700;background:var(--hot);color:#fff;padding:2px 9px;border-radius:999px}
+.lvrow small{display:block;font-size:12px;font-weight:700;color:var(--ex);margin-top:4px}
+.lvinfo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:18px 26px;margin-top:14px;background:var(--card);border:1px solid var(--line);border-left:6px solid var(--ex);border-radius:14px;padding:18px 22px}
+.lvinfo h3{font-size:21px;margin-bottom:8px}.lvinfo p{margin:6px 0 0}
+.ladder{display:flex;gap:6px;margin:10px 0 6px}.ladder span{flex:1;height:10px;border-radius:9px;background:var(--line)}.ladder span.ok{background:var(--ok)}.ladder span.goal{outline:2px solid var(--hot);outline-offset:2px}
+.lvside p{font-size:14px;color:var(--mute)}
+@media(max-width:760px){.lvinfo{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="lvsec"><div class="wrap">
+  <div class="lvhead"><h2>選擇你的目標等級</h2><p id="lvnote"></p></div>
+  <div class="lvrow" id="lvrow"></div>
+  <div class="lvinfo" id="lvinfo"></div>
+</div></section>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:4px;padding:10px 0}
+.tabs button{flex:none;border:0;background:none;padding:10px 15px;border-radius:999px;font-weight:500;min-height:44px}
+.tabs button[aria-pressed=true]{background:var(--ex);color:#fff}
+.badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--hot);color:#fff;font-size:12px;font-weight:700;margin-left:4px}
+.setrow{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:16px 0 2px;color:var(--mute);font-size:15px}
+.setrow b{color:var(--ink)}.ctrls{display:flex;flex-wrap:wrap;gap:10px 20px;margin-left:auto}
+.ctl{display:flex;align-items:center;gap:8px;font-size:14px}.ctl input[type=range]{width:110px;accent-color:var(--ex)}
+.ctl select{font:inherit;font-size:15px;padding:6px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);min-height:40px}
+.accnote{margin:4px 0 0;font-size:13px;color:var(--mute)}
+</style>
+<div class="bar"><div class="wrap scroll"><nav class="tabs" id="tabs"></nav></div></div>
+<div class="wrap setrow"><span id="about"></span><span id="today"></span>
+  <div class="ctrls"><label class="ctl">口音 <select id="acc" aria-label="聽力口音"></select></label><label class="ctl">語速 <input type="range" id="rate" min="0.6" max="1.2" step="0.1" value="0.9"> <output id="rateOut">0.9×</output></label></div>
+</div>
+<div class="wrap"><p class="accnote" id="accnote"></p></div>
+
+<style>
+main{padding:12px 0 60px}
+main h2{font-size:clamp(26px,3.4vw,36px);margin:14px 0 6px}
+.lvtag{font:700 14px "Noto Sans TC",sans-serif;background:var(--ex);color:#fff;padding:3px 10px;border-radius:999px;margin-left:10px;vertical-align:middle}
+.lead{color:var(--mute);margin:0 0 18px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;align-items:center}
+.btn{border:1.5px solid var(--ex);background:var(--ex);color:#fff;border-radius:10px;padding:10px 18px;min-height:44px;font-weight:700}
+.btn.ghost{background:none;color:var(--ex)}.btn.sm{padding:6px 12px;min-height:38px;font-size:14px}.btn.light{background:#fff;color:var(--ex);border-color:#fff}
+.btn:disabled{opacity:.55}
+.mini{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px;font-size:13px;min-height:34px}
+.search{flex:1 1 220px;border:1.5px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;font-size:16px;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}.grid .card{margin:0}
+.word{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.word h3{font-size:24px;color:var(--ex)}
+.pos{font-size:13px;color:var(--mute);font-style:italic}.zh{font-weight:700;margin:6px 0}.eg{color:var(--mute);font-size:15px;margin:0}
+.hide .zh{filter:blur(6px);cursor:pointer;user-select:none}.hide .zh.show{filter:none}
+.say{margin-left:auto;border:0;background:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--ex)}
+.say:hover{background:color-mix(in srgb,var(--ex) 14%,transparent)}.say svg{width:22px;height:22px}
+.list{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) auto;gap:6px 18px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+.row b{font:700 19px "Outfit",sans-serif;color:var(--ex)}
+@media(max-width:640px){.row{grid-template-columns:minmax(0,1fr) auto}.row>div{grid-column:1/-1;grid-row:2}}
+.q{margin:14px 0 0;padding-top:14px;border-top:1px dashed var(--line)}
+.stem{margin:0 0 10px;font-weight:500}
+.opts{display:grid;gap:8px}
+.opt{border:1.5px solid var(--line);background:var(--bg);border-radius:10px;padding:10px 14px;text-align:left;min-height:44px}
+.opt:hover:not(:disabled){border-color:var(--ex)}
+.opt.sel{border-color:var(--ex);background:color-mix(in srgb,var(--ex) 12%,var(--bg));font-weight:700}
+.opt.right{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,var(--bg))}
+.opt.wrong{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--bg))}
+.why{margin-top:10px;font-size:15px;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--hot) 12%,var(--bg))}
+.gpoint h3{font-size:21px;margin-bottom:6px}
+.gpoint .eg{background:var(--bg);border-radius:10px;padding:10px 14px;margin:10px 0 0;color:var(--ink);font-family:"Outfit","Noto Sans TC",sans-serif}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--ex);color:#fff;margin-bottom:10px}
+.prompt{font-size:18px;font-weight:500;margin:4px 0 12px}
+.readbox{background:var(--bg);border-left:4px solid var(--ex);padding:12px 16px;border-radius:0 10px 10px 0;margin:0 0 12px;font-family:"Outfit",sans-serif}
+.timer{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:12px 0}
+.clock{font:800 34px "Outfit",sans-serif;min-width:3.2em}.phase{font-weight:700;color:var(--mute)}
+.track{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin:4px 0 12px}.track i{display:block;height:100%;width:0;background:var(--hot);transition:width .25s linear}
+details{margin-top:12px}summary{cursor:pointer;font-weight:700;color:var(--ex);min-height:32px}
+details p{margin:8px 0 0;font-family:"Outfit","Noto Sans TC",sans-serif}
+.passage{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:12px;font-family:"Outfit","Noto Sans TC",sans-serif;line-height:1.75}
+.blank{color:var(--ex);white-space:nowrap}
+.score{display:flex;align-items:center;gap:16px 24px;flex-wrap:wrap;background:var(--ex);color:#fff;border-radius:16px;padding:20px 24px;margin-bottom:20px}
+.score b{font:800 52px/1 "Outfit",sans-serif}.score div{flex:1 1 260px}
+.empty{padding:40px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:16px}
+.note{font-size:13px;color:var(--mute);margin-top:22px}
+.num{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;background:var(--ex);color:#fff;font:700 14px "Outfit";margin-right:8px}
+.playrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.acc{font-size:13px;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button{border:1.5px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 16px;min-height:44px}
+.seg button[aria-pressed=true]{border-color:var(--ex);background:var(--ex);color:#fff}
+.h3{font-size:17px;margin:0 0 10px}.h3+.seg+.h3,.seg+.h3{margin-top:18px}
+.runhead{display:flex;gap:16px;align-items:center;color:var(--mute);flex-wrap:wrap}.runhead .mini{margin-left:auto}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stats b{display:block;font:800 34px/1.1 "Outfit";color:var(--ex)}.stats span{color:var(--mute);font-size:14px}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;height:160px;align-items:end}
+.week div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.week i{display:block;width:70%;background:var(--ex);border-radius:6px 6px 0 0;min-height:2px}.week b{font-size:13px}.week span{font-size:12px;color:var(--mute)}
+.setlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px;margin-bottom:22px}
+.setlist .card{margin:0;display:flex;flex-direction:column;gap:6px}.setlist .card .btn{margin-top:auto;align-self:flex-start}
+.setlist h3{font-size:18px}.meta{font-size:14px;color:var(--mute)}
+.sethead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.sethead .tag{margin:0}.sethead h3{font-size:19px}
+.mkgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:14px;margin-bottom:14px}.mkgrid .card{margin:0}
+.offrow{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:baseline}
+.offrow span{color:var(--mute);font-size:14px}.offrow em{font-style:normal;font-weight:700;font-size:14px;text-align:right}
+.chk{grid-template-columns:auto minmax(0,7em) minmax(0,1fr) auto;cursor:pointer}.chk input{width:20px;height:20px;accent-color:var(--ex);align-self:center}
+@media(max-width:600px){.offrow{grid-template-columns:minmax(0,1fr) auto}.offrow span{grid-column:1/-1;grid-row:2}.chk{grid-template-columns:auto minmax(0,1fr) auto}.chk span{grid-column:2/-1}}
+.exhead{position:sticky;top:0;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--ex);color:#fff;padding:12px 18px;border-radius:0 0 14px 14px;margin:0 0 16px}
+.exhead div{display:flex;flex-direction:column}.exhead span{font-size:14px;opacity:.92}
+.exhead .clock{margin-left:auto;font-size:30px;min-width:0}.exhead .clock.low{color:#ffe08a}
+.exhead .btn{background:#fff;color:var(--ex);border-color:#fff}.exhead .mini{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.part{margin-bottom:26px}.parth{font-size:22px;margin:18px 0 6px;padding-bottom:6px;border-bottom:3px solid var(--ex)}
+.pic{background:var(--bg);border:1px dashed var(--line);border-radius:10px;padding:12px 16px;margin-bottom:10px}
+.pic table{border-collapse:collapse;width:100%;margin-top:6px}.pic td,.pic th{border:1px solid var(--line);padding:6px 10px;text-align:left}.pic p{margin:6px 0 0}
+.ctwp{font:17px/2.4 "Outfit",sans-serif;margin:0}
+.ctw{white-space:nowrap}.ctw input{font:inherit;border:0;border-bottom:2px solid var(--ex);background:color-mix(in srgb,var(--ex) 8%,transparent);width:calc(var(--n)*.62em + 12px);padding:0 2px;color:var(--ink);border-radius:4px 4px 0 0}
+.tiles,.bans{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.bans{min-height:56px;padding:8px;border:2px dashed var(--line);border-radius:10px;align-items:center}.ph{color:var(--mute);font-size:14px}
+.tile{border:1.5px solid var(--ex);background:var(--bg);border-radius:8px;padding:8px 12px;min-height:42px;font:16px "Outfit",sans-serif}.tile.on{background:var(--ex);color:#fff}
+textarea{width:100%;font:16px/1.6 "Outfit","Noto Sans TC",sans-serif;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.wc{font-size:14px;color:var(--mute);margin-top:6px}
+.post{background:var(--bg);border-radius:10px;padding:10px 14px;margin:8px 0}.post b{color:var(--ex)}
+.prow{display:grid;grid-template-columns:minmax(0,14em) minmax(0,1fr) auto;gap:12px;align-items:center;padding:6px 0}
+.pbar{height:10px;background:var(--line);border-radius:9px;overflow:hidden}.pbar i{display:block;height:100%;background:var(--ex)}
+@media(max-width:600px){.prow{grid-template-columns:minmax(0,1fr) auto}.prow .pbar{grid-column:1/-1;grid-row:2}}
+.chart{width:100%;height:auto;max-width:620px;display:block;margin:10px 0}
+.wrongl{padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+</style>
+<main class="wrap" id="main"></main>
+
+<style>
+.aud{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:20;width:min(580px,calc(100% - 20px));background:#15171c;color:#fff;border-radius:16px;padding:12px 14px 10px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.aud[hidden]{display:none}.audtx{flex:1 1 200px;display:flex;flex-direction:column;line-height:1.35}.audtx b{font-size:15px}.audtx span{font-size:13px;opacity:.75}
+.aud .btn{background:#fff;color:#15171c;border-color:#fff;min-width:72px}.aud .btn.stop{background:var(--hot);border-color:var(--hot);color:#fff}
+.audbar{flex:1 0 100%;height:4px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden}.audbar i{display:block;height:100%;background:var(--hot);width:0;transition:width .3s}
+.kbd{font-size:12px;color:var(--mute)}.aud .kbd{color:#fff;opacity:.55;flex:1 0 100%}
+@media (hover:none){.kbd{display:none}}
+#today{font-size:14px}#today b{color:var(--ex)}
+.resume{border-left:6px solid var(--hot)}
+main{padding-bottom:110px}
+</style>
+<div id="aud" class="aud" hidden role="region" aria-label="語音播放控制" aria-live="polite"><div class="audtx"><b id="audt"></b><span id="audm"></span></div><button class="btn sm" id="audp" data-act="audpause">暫停</button><button class="btn sm stop" data-act="audstop">■ 停止</button><div class="audbar"><i id="audbar"></i></div><span class="kbd">快捷鍵：Esc 停止・空白鍵 暫停／繼續</span></div>
+
+<footer class="wrap note" style="padding-bottom:30px">所有題目、短文、對話與範例皆為本站原創的仿真練習題，不是官方考古題；官方範例題請見各考試主辦單位（ETS、British Council／IDP、LTTC 語言訓練測驗中心）。發音與口音使用瀏覽器內建語音，種類依裝置而定，Microsoft Edge 通常提供最多種英語口音。練習紀錄、記憶複習與模擬考成績只存在這個瀏覽器。</footer>
+
+<script src="base.js"></script>
+<script src="levels.js"></script>
+<script src="more.js"></script>
+<script src="more2.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
