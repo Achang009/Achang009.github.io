@@ -460,7 +460,7 @@ function setSec(s,fromHash){
   if(M&&!M.done&&s!=="mk"){flash("考試進行中，請先交卷或放棄考試");if(fromHash)try{history.replaceState(null,"","#mk")}catch(e){}return}
   const g=grpOf(s);if(g){st.gsub=st.gsub||{};st.gsub[g[0]]=s}
   if(st.sec!==s){st.sec=s;CLR=false;render();snap();if(!fromHash)try{history.pushState(null,"","#"+s)}catch(e){}}
-  const top=innerWidth<=720?document.querySelector(".setrow"):document.querySelector(".bar");if(top&&scrollY>top.offsetTop)scrollTo({top:top.offsetTop})
+  const top=innerWidth<=720?$("main"):document.querySelector(".bar");if(top&&scrollY>top.offsetTop)scrollTo({top:top.offsetTop})
 }
 addEventListener("popstate",()=>{const h=location.hash.slice(1);if(SECS.some(x=>x[0]===h)&&h!==st.sec)setSec(h,true)});
 function act(a,t){
