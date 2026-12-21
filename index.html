@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>英文檢定練習站</title>
 <meta name="claude:search" content="一個英文檢定練習網站，涵蓋多益 TOEIC、雅思 IELTS、托福 TOEFL、全民英檢 GEPT 四種考試，並依等級分題庫（多益證書顏色、雅思 band、托福 1–6 分、全民英檢初級到高級）。有單字、片語、文法、口說、聽力、短題練習、長題組練習、照正式題型與計時的仿真模擬考，以及間隔重複的記憶複習。聽力可選美、英、澳、加、紐等多國口音，語音隨時可暫停或停止，並有快捷鍵、每日練習計數與未完成模擬考的自動存檔。像是線上題庫、單字卡與模考系統的綜合學習平台。">
 <link rel="manifest" href="manifest.webmanifest">
@@ -176,7 +176,54 @@ textarea{width:100%;font:16px/1.6 "Outfit","Noto Sans TC",sans-serif;padding:12p
 .chart{width:100%;height:auto;max-width:620px;display:block;margin:10px 0}
 .wrongl{padding:10px 0;border-top:1px solid var(--line);font-size:15px}
 </style>
+<style>
+button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.opt:active:not(:disabled),.btn:active:not(:disabled),.tile:active,.seg button:active{transform:scale(.98)}
+.ol{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;background:var(--card);border:1px solid var(--line);font:700 13px "Outfit";margin-right:10px;flex:none}
+.opt{display:flex;align-items:center}
+.opt.right .ol{background:var(--ok);color:#fff;border-color:var(--ok)}.opt.wrong .ol{background:var(--bad);color:#fff;border-color:var(--bad)}.opt.sel .ol{background:var(--ex);color:#fff;border-color:var(--ex)}
+.actbar{position:sticky;bottom:16px;z-index:4;display:flex;justify-content:flex-end;margin-top:14px}
+.actbar .btn{box-shadow:0 6px 18px rgba(0,0,0,.18);min-width:140px}
+.lvmore summary{font-size:14px}
+.bnav,.subseg{display:none}
+.fcwrap{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:14px;padding:4px 2px 10px;scrollbar-width:none}
+.fcwrap::-webkit-scrollbar{display:none}
+.fc{flex:0 0 min(100%,440px);scroll-snap-align:center;min-height:300px;border:2px solid var(--line);background:var(--card);border-radius:20px;padding:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;cursor:pointer}
+.fc h3{font-size:clamp(30px,8vw,42px);color:var(--ex)}.fc .back{display:none}.fc.show .back{display:block}.fc .hint{font-size:13px;color:var(--mute)}.fc.show .hint{display:none}
+.fcnav{display:flex;align-items:center;justify-content:center;gap:12px;margin:6px 0 16px}
+@media(max-width:720px){
+  .wrap{padding:0 14px}
+  header{padding:12px 0 0}header h1{font-size:22px}header p{display:none}
+  .exams{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;padding-bottom:0}
+  .exams button{min-height:0;padding:9px 4px 11px;border-radius:12px 12px 0 0;text-align:center}
+  .exams button b{font-size:16px}.exams button span{font-size:10.5px}
+  .lvsec{padding:10px 0 2px}.lvhead{margin-bottom:6px}.lvhead h2{font-size:16px}.lvhead p{display:none}
+  .lvrow{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -14px;padding:10px 14px 6px;scrollbar-width:none}
+  .lvrow::-webkit-scrollbar{display:none}
+  .lvrow button{flex:0 0 auto;width:156px;scroll-snap-align:start;min-height:0;padding:10px 12px}
+  .lvrow b{font-size:15px}.lvrow span{font-size:12px}
+  .lvinfo{padding:12px 14px;gap:10px;margin-top:8px}.lvinfo h3{font-size:17px;margin-bottom:4px}.lvside p{margin:4px 0 0}
+  .bar{display:none}
+  .setrow{padding-top:8px;gap:6px 14px}#about{display:none}.ctrls{margin-left:0;width:100%;justify-content:space-between}
+  .ctl select{font-size:16px}
+  .subseg{display:flex;margin:6px 0 2px}.subseg button{flex:1 1 0;min-height:40px;padding:6px 10px}
+  .bnav{display:grid;position:fixed;left:0;right:0;bottom:0;z-index:15;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--line);padding:2px 4px calc(2px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+  .bnav button{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;min-height:56px;color:var(--mute);position:relative}
+  .bnav svg{width:24px;height:24px}.bnav button[aria-pressed=true]{color:var(--ex);font-weight:700}
+  .bnav .badge{position:absolute;top:4px;left:calc(50% + 4px);margin:0}
+  body.examing .bnav{display:none}
+  .aud{bottom:calc(68px + env(safe-area-inset-bottom))}body.examing .aud{bottom:max(12px,env(safe-area-inset-bottom))}
+  .actbar{bottom:calc(70px + env(safe-area-inset-bottom))}body.examing .actbar{bottom:12px}
+  main{padding-bottom:160px}main h2{font-size:23px}.lvtag{display:block;width:max-content;margin:8px 0 0;font-size:12px}
+  .card{padding:14px;border-radius:12px}.passage{padding:12px 14px}
+  .exhead{margin:0 -14px 14px;border-radius:0;padding:10px 14px}.exhead b{font-size:14px}.exhead .clock{font-size:24px}
+  .score{padding:16px 18px}.score b{font-size:40px}
+  .stats b{font-size:28px}
+  .tools .btn{flex:1 1 auto}
+}
+</style>
 <main class="wrap" id="main"></main>
+<nav class="bnav" id="bnav" aria-label="主要功能"></nav>
 
 <style>
 .aud{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:20;width:min(580px,calc(100% - 20px));background:#15171c;color:#fff;border-radius:16px;padding:12px 14px 10px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;box-shadow:0 12px 32px rgba(0,0,0,.35)}

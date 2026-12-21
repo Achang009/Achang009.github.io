@@ -13,11 +13,13 @@ const wcount=t=>(String(t).trim().match(/\S+/g)||[]).length;
 const L4="ABCD";
 const SAY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
 const SECS=[["v","單字"],["p","片語"],["g","文法"],["s","口說"],["l","聽力"],["sp","短題練習"],["lp","長題練習"],["mk","模擬考"],["rv","記憶複習"]];
+const GRP=[["learn","學習",["v","p","g"],'<path d="M3 5.5c3-1.3 6-1.2 9 .5v13c-3-1.7-6-1.8-9-.5zM21 5.5c-3-1.3-6-1.2-9 .5v13c3-1.7 6-1.8 9-.5z"/>'],["skill","聽說",["l","s"],'<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>'],["prac","練習",["sp","lp"],'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'],["mk","模考",["mk"],'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/>'],["rv","複習",["rv"],'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>']];
+const grpOf=s=>GRP.find(g=>g[2].includes(s));
 const TYPE={cloze:"段落填空",rc:"閱讀理解",daily:"日常閱讀",academic:"學術文章",conv:"對話",talk:"獨白・講座"};
 const LISTEN=t=>t==="conv"||t==="talk";
 const IV=[6e5,864e5,2592e5,6048e5,13824e5,3024e6];
 
-let st={exam:"toeic",sec:"v",rate:0.9,hide:false,lv:{},acc:"mix"};
+let st={exam:"toeic",sec:"v",rate:0.9,hide:false,lv:{},acc:"mix",vmode:"list"};
 let goals=ls("eng4-goal",{}),pass=ls("eng4-pass",{}),hist=ls("eng4-mock",[]),srs=ls("eng4-srs",{});
 const saveSRS=()=>ss("eng4-srs",srs);
 let days=ls("eng4-days",{});const dkey=(t=new Date())=>`${t.getFullYear()}-${t.getMonth()+1}-${t.getDate()}`;
@@ -42,7 +44,7 @@ function drawLevels(ex){
   $("lvrow").innerHTML=list.map(l=>`<button data-lv="${l.id}" aria-pressed="${l.id===L.id}">${goal===l.id?"<em>我的目標</em>":""}<b><i style="background:${l.dot}"></i>${l.name}</b><span>${l.range}・CEFR ${l.cefr}</span>${best[l.id]!=null?`<small>${passed(l)?"✓ 已通過・":""}模擬考最佳 ${best[l.id]}%</small>`:""}</button>`).join("");
   const gi=list.findIndex(l=>l.id===goal);
   const prog=gi<0?"還沒設定目標。選一個想達到的等級，按「設為我的目標」，網站會記住並追蹤進度。":`目標：${list[gi].name}。已通過 ${list.slice(0,gi+1).filter(passed).length} / ${gi+1} 級（該級模擬考答對 8 成以上即算通過）。`+(passed(list[gi])?" 你已達成目標，可以挑戰更高一級！":"");
-  $("lvinfo").innerHTML=`<div><h3>${L.name}・${L.range}</h3><p><b>這個等級代表：</b>${L.can}</p><p><b>備考重點：</b>${L.tip}</p></div><div class="lvside"><button class="btn${goal===L.id?" ghost":""}" data-act="goal">${goal===L.id?"✓ 這是我的目標":"設為我的目標"}</button><div class="ladder" aria-hidden="true">${list.map((l,i)=>`<span class="${passed(l)?"ok":""} ${i===gi?"goal":""}"></span>`).join("")}</div><p>${prog}</p></div>`;
+  $("lvinfo").innerHTML=`<div><h3>${L.name}・${L.range}</h3><details class="lvmore" ${innerWidth>720?"open":""}><summary>這個等級代表什麼、怎麼準備</summary><p><b>這個等級代表：</b>${L.can}</p><p><b>備考重點：</b>${L.tip}</p></details></div><div class="lvside"><button class="btn${goal===L.id?" ghost":""}" data-act="goal">${goal===L.id?"✓ 這是我的目標":"設為我的目標"}</button><div class="ladder" aria-hidden="true">${list.map((l,i)=>`<span class="${passed(l)?"ok":""} ${i===gi?"goal":""}"></span>`).join("")}</div><p>${prog}</p></div>`;
 }
 
 /* 語音與口音 */
@@ -141,7 +143,7 @@ function itemCard(it,mode,o={}){
   if(it.t)h+=`<div class="playrow"><button class="btn sm" data-play="${it._u}" data-lbl="${o.once?"▶ 播放（僅一次）":"▶ 播放"}" ${o.once&&it._played?"disabled":""}>${o.once?(it._played?"已播放":"▶ 播放（僅一次）"):"▶ 播放"}</button><span class="acc" id="acc${it._u}"></span></div>`;
   h+=`<p class="stem">${o.num?`<span class="num">${o.num}</span>`:""}${it.title&&mode==="instant"?"【"+esc(it.title)+"】":""}${esc(it.q)}</p>`;
   h+=`<div class="opts">${ord.map((i,j)=>{let c="";if(done){if(i===it.a)c="right";else if(i===it._picked)c="wrong"}else if(it._picked===i)c="sel";
-    return `<button class="opt ${c}" data-it="${it._u}" data-o="${i}" ${done?"disabled":""}>${sp?`(${L4[j]})`:(o.spoken?`(${L4[j]}) `:"")+esc(it.o[i])}</button>`}).join("")}</div>`;
+    return `<button class="opt ${c}" data-it="${it._u}" data-o="${i}" ${done?"disabled":""}><span class="ol">${L4[j]}</span><span>${sp?"（聽音檔）":esc(it.o[i])}</span></button>`}).join("")}</div>`;
   if(done&&o.explain!==false){h+=`<div class="why">${it._picked===it.a?"✓ 答對。":it._picked==null?"未作答。正解："+esc(it.o[it.a])+"。":"✗ 正解："+esc(it.o[it.a])+"。"}${esc(it.w||"")}</div>`;
     if(it.t&&mode!=="reveal"||it.t&&o.showT)h+=`<details><summary>聽力原文</summary><p>${it.t.map(esc).join("<br>")}</p></details>`}
   return h;
@@ -178,17 +180,25 @@ function render(){
   $("about").innerHTML=ex.about;
   stopAudio(true);fillAcc();drawLevels(ex);stopTimer();REG.clear();
   const td=days[dkey()]||0,sk=streak();$("today").innerHTML=`今天已練 <b>${td}</b> 題${sk?`・連續 <b>${sk}</b> 天`:""}`;
-  $("main").innerHTML=({v:vocab,p:phrases,g:grammar,s:speaking,l:listening,sp:shortP,lp:longP,mk:mock,rv:review})[st.sec](ex);
+  const g=grpOf(st.sec);
+  $("bnav").innerHTML=GRP.map(([k,n,ss,ic])=>`<button data-grp="${k}" aria-pressed="${g&&g[0]===k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${n}${k==="rv"&&due?`<span class="badge">${due}</span>`:""}</button>`).join("");
+  const sub=g&&g[2].length>1&&!(M&&!M.done)?`<div class="seg subseg">${g[2].map(k=>`<button data-sec="${k}" aria-pressed="${k===st.sec}">${SECS.find(x=>x[0]===k)[1]}</button>`).join("")}</div>`:"";
+  $("main").innerHTML=sub+({v:vocab,p:phrases,g:grammar,s:speaking,l:listening,sp:shortP,lp:longP,mk:mock,rv:review})[st.sec](ex);
+  if(location.hash.slice(1)!==st.sec){try{history.replaceState(null,"","#"+st.sec)}catch(e){}}
+  const at=document.querySelector('.tabs [aria-pressed="true"]');if(at&&at.scrollIntoView)try{at.scrollIntoView({block:"nearest",inline:"center"})}catch(e){}
 }
 const sayBtn=t=>`<button class="say" data-say="${esc(t)}" aria-label="播放發音">${SAY}</button>`;
 
 function vocab(ex){
   const P=pool();
   return H(ex,"核心單字")+`<p class="lead">本等級 ${ex.v.length} 個單字。點喇叭聽發音；按「加入複習」排進記憶複習；也可以直接用這些字出題練習。</p>
-  <div class="tools"><input class="search" id="vq" placeholder="搜尋單字或中文…" aria-label="搜尋單字"><button class="btn ghost" data-act="hide">${st.hide?"顯示中文":"遮住中文"}</button><button class="btn" data-act="vpractice">用這些單字出題</button></div>
-  <div class="grid ${st.hide?"hide":""}" id="vgrid">${ex.v.map(([w,p,z,e])=>{const it=P.find(i=>i.k==="vm"&&i.word===w);const inn=it&&srs[it.id];
+  <div class="seg" style="margin-bottom:14px"><button data-vmode="list" aria-pressed="${st.vmode!=="card"}">清單</button><button data-vmode="card" aria-pressed="${st.vmode==="card"}">單字卡（左右滑動）</button></div>
+  ${st.vmode==="card"?`<div class="fcwrap" id="fcw">${shuffleV(ex.v).map(([w,p,z,e])=>`<div class="fc" role="button" tabindex="0" data-fc="1"><h3>${esc(w)}</h3><span class="pos">${p}</span><p class="hint">點一下看中文</p><div class="back"><p class="zh" style="font-size:20px">${z}</p><p class="eg">${esc(e)}</p></div><div class="tools" style="margin:10px 0 0;justify-content:center">${sayBtn(w+". "+e)}<button class="mini" data-addv="${esc(w)}">＋ 還不熟，加入複習</button></div></div>`).join("")}</div><div class="fcnav"><button class="btn ghost sm" data-fcgo="-1" aria-label="上一張">←</button><span id="fcn">1 / ${ex.v.length}</span><button class="btn ghost sm" data-fcgo="1" aria-label="下一張">→</button></div>`:""}
+  <div class="tools"${st.vmode==="card"?' hidden':''}><input class="search" id="vq" placeholder="搜尋單字或中文…" aria-label="搜尋單字"><button class="btn ghost" data-act="hide">${st.hide?"顯示中文":"遮住中文"}</button><button class="btn" data-act="vpractice">用這些單字出題</button></div>
+  <div class="grid ${st.hide?"hide":""}" id="vgrid"${st.vmode==="card"?" hidden":""}>${ex.v.map(([w,p,z,e])=>{const it=P.find(i=>i.k==="vm"&&i.word===w);const inn=it&&srs[it.id];
     return `<article class="card" data-k="${esc((w+z).toLowerCase())}"><div class="word"><h3>${esc(w)}</h3><span class="pos">${p}</span>${sayBtn(w+". "+e)}</div><p class="zh">${z}</p><p class="eg">${esc(e)}</p><p style="margin:10px 0 0"><button class="mini" data-addv="${esc(w)}" ${inn?"disabled":""}>${inn?"✓ 已在複習中":"＋ 加入複習"}</button></p></article>`}).join("")}</div>`;
 }
+let VORD=null;const shuffleV=v=>{const k=st.exam+lvId();if(!VORD||VORD.k!==k||VORD.v.length!==v.length)VORD={k,v:shuffle(v)};return VORD.v};
 function phrases(ex){
   return H(ex,"常考片語")+`<p class="lead">片語常出現在填空與聽力題，記住整句例句最有效。</p><div class="list">${ex.p.map(([w,z,e])=>`<div class="row"><b>${esc(w)}</b><div><strong>${z}</strong><br><span class="eg">${esc(e)}</span></div>${sayBtn(e)}</div>`).join("")}</div>`;
 }
@@ -215,7 +225,7 @@ function runner(R,name,ex){
   if(R.i>=n)return H(ex,name)+`<div class="score"><b>${R.ok} / ${n}</b><div>答對率 ${Math.round(R.ok/n*100)}%。答錯的題目 10 分鐘後會出現在「記憶複習」，答對的題目會在 1 天後再抽考，之後間隔越拉越長。</div><button class="btn light" data-act="${R.src}again">再來一組</button><button class="btn light" data-act="${R.src}quit">回到設定</button></div>`;
   const it=R.list[R.i];
   return H(ex,name)+`<div class="runhead"><span>第 ${R.i+1} / ${n} 題</span><span>答對 ${R.ok}</span><span class="kbd">快捷鍵：1–4 選答案・Enter 下一題・P 播放・Esc 停止語音</span><button class="mini" data-act="${R.src}quit">結束</button></div><div class="track"><i style="width:${R.i/n*100}%"></i></div>
-  <article class="card">${R.src==="rv"?`<span class="tag">${esc(it.lvn||"")}${it.title?"・"+esc(it.title):""}</span>`:""}${itemCard(it,"instant",{ctx:R})}${it._picked!=null?`<div class="tools" style="margin:14px 0 0"><button class="btn" data-act="next">${R.i+1<n?"下一題":"看結果"}</button></div>`:""}</article>`;
+  <article class="card">${R.src==="rv"?`<span class="tag">${esc(it.lvn||"")}${it.title?"・"+esc(it.title):""}</span>`:""}${itemCard(it,"instant",{ctx:R})}</article>${it._picked!=null?`<div class="actbar"><button class="btn" data-act="next">${R.i+1<n?"下一題 →":"看結果"}</button></div>`:""}`;
 }
 function shortP(ex){
   if(SPR)return runner(SPR,"短題練習",ex);
@@ -420,17 +430,21 @@ function mockResult(ex){
 /* ======== 事件 ======== */
 const resetPractice=()=>{SPR=null;RVR=null;LP={open:null,reveal:false};if(M&&M.done)M=null;MINC=null;CLR=false};
 document.addEventListener("click",e=>{
+  if(e.target.closest("[data-fc]")&&!e.target.closest("button")){e.target.closest("[data-fc]").classList.toggle("show");return}
   const t=e.target.closest("button,.zh");if(!t)return;
   if(t.classList.contains("zh")){t.classList.toggle("show");return}
   const d=t.dataset;
   if(d.exam){st.exam=d.exam;resetPractice();render();snap()}
   else if(d.lv){st.lv[st.exam]=d.lv;resetPractice();render();snap()}
-  else if(d.sec){st.sec=d.sec;CLR=false;render();snap();const b=document.querySelector(".bar");if(b&&scrollY>b.offsetTop)scrollTo({top:b.offsetTop})}
+  else if(d.sec)setSec(d.sec)
+  else if(d.grp){const g=GRP.find(x=>x[0]===d.grp);setSec(g[2].includes(st.sec)?st.sec:(st.gsub&&st.gsub[d.grp])||g[2][0])}
+  else if(d.vmode){st.vmode=d.vmode;render();snap()}
+  else if(d.fcgo){const w=$("fcw");if(w)w.scrollBy({left:(+d.fcgo)*w.clientWidth*.9,behavior:"smooth"})}
   else if(d.say){if(AUD.on&&AUD.lab===short(d.say)){stopAudio();return}speak([d.say],null,null,{label:short(d.say)})}
   else if(d.play){if(d.stop){stopAudio();return}const r=REG.get(+d.play);if(!r)return;const it=r.it;if(r.once){if(it._played)return;it._played=true;saveM()}
     let lines=it.t||[];if(r.spoken)lines=lines.concat(ordOf(it).map((i,j)=>`(${L4[j]}) ${it.o[i]}`));speak(lines,"acc"+it._u,null,{src:it._u,label:short(it.title||it.q)})}
   else if(d.it){const r=REG.get(+d.it);if(!r)return;const it=r.it,o=+d.o;
-    if(r.mode==="instant"){if(it._picked!=null)return;it._picked=o;const ok=o===it.a;srsRec(it,ok);if(r.ctx&&ok)r.ctx.ok++;render()}
+    if(r.mode==="instant"){if(it._picked!=null)return;it._picked=o;const ok=o===it.a;try{navigator.vibrate&&navigator.vibrate(ok?18:[40,60,40])}catch(x){}srsRec(it,ok);if(r.ctx&&ok)r.ctx.ok++;render()}
     else if(r.mode==="select"){it._picked=o;t.parentElement.querySelectorAll(".opt").forEach(b=>b.classList.toggle("sel",b===t));if(M&&!M.done)saveM()}}
   else if(d.bt){const r=REG.get(+d.bt);if(!r)return;const it=r.it;if(d.ti!=null)it.sel.push(+d.ti);else it.sel.splice(+d.rm,1);const c=$("bc"+it._u);if(c)c.innerHTML=buildHTML(it);saveM()}
   else if(d.timer){const i=+d.timer,s=cur().s[i];if(tm&&tm.id==="s"+i){stopTimer();t.textContent="開始計時";return}document.querySelectorAll("[data-timer]").forEach(b=>b.textContent="開始計時");t.textContent="停止";try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(x){}runTimer("s"+i,s.prep,s.time,()=>{t.textContent="再練一次"})}
@@ -442,6 +456,13 @@ document.addEventListener("click",e=>{
   else if(d.copy){const r=REG.get(+d.copy);if(r)navigator.clipboard?.writeText(r.it.txt).then(()=>flash("已複製"),()=>flash("無法複製，請手動選取"))}
   else if(d.act)act(d.act,t);
 });
+function setSec(s,fromHash){
+  if(M&&!M.done&&s!=="mk"){flash("考試進行中，請先交卷或放棄考試");if(fromHash)try{history.replaceState(null,"","#mk")}catch(e){}return}
+  const g=grpOf(s);if(g){st.gsub=st.gsub||{};st.gsub[g[0]]=s}
+  if(st.sec!==s){st.sec=s;CLR=false;render();snap();if(!fromHash)try{history.pushState(null,"","#"+s)}catch(e){}}
+  const top=innerWidth<=720?document.querySelector(".setrow"):document.querySelector(".bar");if(top&&scrollY>top.offsetTop)scrollTo({top:top.offsetTop})
+}
+addEventListener("popstate",()=>{const h=location.hash.slice(1);if(SECS.some(x=>x[0]===h)&&h!==st.sec)setSec(h,true)});
 function act(a,t){
   const P=pool();
   if(a==="goal"){const id=lvId();if(goals[st.exam]===id)delete goals[st.exam];else goals[st.exam]=id;ss("eng4-goal",goals);render()}
@@ -472,6 +493,7 @@ function act(a,t){
     if(it.t&&it.t[0]){let fired=false;const f=()=>{if(!fired){fired=true;go()}};speak(it.t,null,f,{label:"口說題目",onStop:f});setTimeout(f,(it.t.join(" ").split(" ").length/2.2/st.rate+4)*1000)}else go()}
   else if(a==="spnext"){stopTimer();stopAudio(true);M.spI++;$("main").innerHTML=mockRun()}
 }
+document.addEventListener("scroll",e=>{const w=e.target;if(w&&w.id==="fcw"){const n=Math.round(w.scrollLeft/(w.firstElementChild?w.firstElementChild.offsetWidth+14:1))+1,c=$("fcn");if(c)c.textContent=`${Math.min(n,w.children.length)} / ${w.children.length}`}},true);
 document.addEventListener("change",e=>{const t=e.target;
   if(t.dataset.minc!=null){MINC[+t.dataset.minc]=t.checked;render()}
   else if(t.id==="acc"){st.acc=t.value;fillAcc();snap()}});
@@ -494,13 +516,14 @@ document.addEventListener("keydown",e=>{
 });
 setInterval(()=>{if(!(M&&!M.done)&&!tm){const n=dueList().length,b=document.querySelector('[data-sec="rv"]');if(b){const cur2=b.querySelector(".badge");if((cur2?+cur2.textContent:0)!==n)b.innerHTML="記憶複習"+(n?`<span class="badge">${n}</span>`:"")}}},30000);
 
-function snap(){const o={exam:st.exam,sec:st.sec,rate:st.rate,hide:st.hide,lv:st.lv,acc:st.acc};ss("eng4-st",o);window.claude?.hot?.snapshot?.(()=>o)}
+function snap(){const o={exam:st.exam,sec:st.sec,rate:st.rate,hide:st.hide,lv:st.lv,acc:st.acc,vmode:st.vmode,gsub:st.gsub};ss("eng4-st",o);window.claude?.hot?.snapshot?.(()=>o)}
 function start(d){
   if(!d||!Object.keys(d).length)d=ls("eng4-st",{});
   if(d&&E[d.exam])st.exam=d.exam;
   if(d&&SECS.some(s=>s[0]===d.sec))st.sec=d.sec;else if(d&&d.sec==="m")st.sec="sp";else if(d&&d.sec==="w")st.sec="rv";
   if(d&&d.rate){st.rate=+d.rate;$("rate").value=d.rate;$("rateOut").textContent=st.rate.toFixed(1)+"×"}
-  if(d){st.hide=!!d.hide;if(d.lv&&typeof d.lv==="object")st.lv=d.lv;if(d.acc&&(d.acc==="mix"||ACC[d.acc]))st.acc=d.acc}
+  if(d){st.hide=!!d.hide;if(d.lv&&typeof d.lv==="object")st.lv=d.lv;if(d.acc&&(d.acc==="mix"||ACC[d.acc]))st.acc=d.acc;if(d.vmode==="card")st.vmode="card";if(d.gsub&&typeof d.gsub==="object")st.gsub=d.gsub}
+  {const h=location.hash.slice(1);if(SECS.some(x=>x[0]===h))st.sec=h}
   if(RESUME){st.exam=RESUME.exam;st.sec="mk"}
   render();snap();
 }

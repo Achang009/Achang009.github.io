@@ -1,5 +1,5 @@
 /* 離線快取：先回應快取，同時在背景更新，下次開啟就是新版本。 */
-const C="eng4-v5";
+const C="eng4-v6";
 const CORE=["./","index.html","base.js","levels.js","more.js","more2.js","app.js","manifest.webmanifest","icon.svg"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
