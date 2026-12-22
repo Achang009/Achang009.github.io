@@ -446,7 +446,7 @@ function grammar(ex){
   <div class="grid">${ex.g.map((g,i)=>`<article class="card gpoint"><h3>${g.t}</h3><p style="margin:0">${g.d}</p><p class="eg">${g.ex}</p><div class="q">${itemCard(G[i],"instant")}</div></article>`).join("")}</div>`;
 }
 function speaking(ex){
-  return H(ex,"口說練習")+`<p class="lead">按「開始計時」進入準備時間，嗶聲後開口回答。開啟語音辨識後，系統會把你說的話轉成文字，並和右邊的標準答案比對。</p>
+  return H(ex,"口說練習")+`<p class="lead">按「開始計時」進入準備時間，嗶聲後開口回答。開啟語音辨識後，系統會把你說的話轉成文字，並和標準答案比對；點任何英文單字可以查意思和唸法。</p>
   <div class="card micbar"><div><b>${MICI}麥克風語音辨識：${recAvail()?(st.mic?"開啟":"關閉"):"無法使用"}</b><p class="meta" style="margin:4px 0 0">${esc(micNote())}</p></div><div class="tools" style="margin:0">${recAvail()?`<button class="btn ${st.mic?"ghost":""}" data-act="mictog">${st.mic?"關閉辨識":"開啟辨識"}</button>`:""}<button class="btn ghost" data-act="anstog">${st.hideAns?"顯示標準答案":"遮住標準答案"}</button></div></div>
   <div class="list">${ex.s.map((s,i)=>spCard(s,i)).join("")}</div>`;
 }
