@@ -5,8 +5,25 @@ const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const pick=(a,n)=>shuffle(a).slice(0,n);
-const ls=(k,f)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):f}catch(e){return f}};
-const ss=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+/* 帳號：每個帳號的資料存在自己的鍵底下（例如 eng4-srs@帳號ID） */
+const RAW={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v);return true}catch(e){return false}},del:k=>{try{localStorage.removeItem(k)}catch(e){}}};
+const DATA_KEYS=["eng4-goal","eng4-pass","eng4-mock","eng4-srs","eng4-days","eng4-st","eng4-mockrun","eng4-wrong"];
+const COLORS=["#1d6fd6","#d7263d","#0f8b8d","#d97a00","#7b4fd1","#2e9e5b"];
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let PROF=null,NEWUSER=false;
+try{PROF=JSON.parse(RAW.get("eng4-profiles")||"null")}catch(e){}
+if(!PROF||!Array.isArray(PROF.list)||!PROF.list.length){
+  const id=newId(),had=DATA_KEYS.some(k=>RAW.get(k)!=null);
+  PROF={list:[{id,name:"我的帳號",color:COLORS[0],created:Date.now(),last:Date.now()}],cur:id};
+  DATA_KEYS.forEach(k=>{const v=RAW.get(k);if(v!=null){RAW.set(`${k}@${id}`,v);RAW.del(k)}});
+  NEWUSER=!had;RAW.set("eng4-profiles",JSON.stringify(PROF));
+}
+if(!PROF.list.some(p=>p.id===PROF.cur))PROF.cur=PROF.list[0].id;
+const saveProf=()=>RAW.set("eng4-profiles",JSON.stringify(PROF));
+const me=()=>PROF.list.find(p=>p.id===PROF.cur);
+const K=(k,id=PROF.cur)=>`${k}@${id}`;
+const ls=(k,f)=>{try{const v=RAW.get(K(k));return v?JSON.parse(v):f}catch(e){return f}};
+const ss=(k,v)=>{RAW.set(K(k),JSON.stringify(v))};
 const hash=s=>{let h=5381;for(let i=0;i<s.length;i++)h=((h*33)^s.charCodeAt(i))>>>0;return h.toString(36)};
 const fmt=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
 const wcount=t=>(String(t).trim().match(/\S+/g)||[]).length;
@@ -28,7 +45,7 @@ let UID=0;const REG=new Map(),POOL={};
 let tm=null,actx=null,MTI=null,SPR=null,RVR=null,SPF={c:"all",n:10},LP={open:null,reveal:false},M=null,MINC=null,CLR=false;
 
 /* 舊版錯題本轉入記憶複習 */
-(()=>{const w=ls("eng4-wrong",null);if(!Array.isArray(w))return;w.forEach(x=>{const id=hash(x.exam+"|"+x.q+"|"+x.o[x.a]);if(!srs[id])srs[id]={it:{exam:x.exam,lvn:x.lv||"",k:"m",q:x.q,o:x.o,a:x.a,w:x.w,p:x.p},b:0,due:Date.now(),n:0}});saveSRS();try{localStorage.removeItem("eng4-wrong")}catch(e){}})();
+(()=>{const w=ls("eng4-wrong",null);if(!Array.isArray(w))return;w.forEach(x=>{const id=hash(x.exam+"|"+x.q+"|"+x.o[x.a]);if(!srs[id])srs[id]={it:{exam:x.exam,lvn:x.lv||"",k:"m",q:x.q,o:x.o,a:x.a,w:x.w,p:x.p},b:0,due:Date.now(),n:0}});saveSRS();RAW.del(K("eng4-wrong"))})();
 /* 長題組編號 */
 for(const ex in X.sets)for(const lv in X.sets[ex]){const L=LV[ex].levels.find(l=>l.id===lv);X.sets[ex][lv].forEach((s,i)=>{s.key=`${ex}-${lv}-${i}`;s.lvn=L?L.name:""})}
 
@@ -171,6 +188,7 @@ const timerUI=(id,prep,time)=>`<span class="clock" id="clk${id}">${fmt(prep||tim
 /* ======== 畫面 ======== */
 const H=(ex,t)=>`<h2>${t} <small class="lvtag">${ex.name}・${ex.L.name}</small></h2>`;
 function render(){
+  {const p=me();if(p&&Date.now()-(p.last||0)>6e4){p.last=Date.now();saveProf()}drawMe()}
   const ex=cur();
   document.documentElement.style.setProperty("--ex",ex.color);
   document.body.classList.toggle("examing",!!(M&&!M.done));
@@ -198,7 +216,7 @@ function vocab(ex){
   <div class="grid ${st.hide?"hide":""}" id="vgrid"${st.vmode==="card"?" hidden":""}>${ex.v.map(([w,p,z,e])=>{const it=P.find(i=>i.k==="vm"&&i.word===w);const inn=it&&srs[it.id];
     return `<article class="card" data-k="${esc((w+z).toLowerCase())}"><div class="word"><h3>${esc(w)}</h3><span class="pos">${p}</span>${sayBtn(w+". "+e)}</div><p class="zh">${z}</p><p class="eg">${esc(e)}</p><p style="margin:10px 0 0"><button class="mini" data-addv="${esc(w)}" ${inn?"disabled":""}>${inn?"✓ 已在複習中":"＋ 加入複習"}</button></p></article>`}).join("")}</div>`;
 }
-let VORD=null;const shuffleV=v=>{const k=st.exam+lvId();if(!VORD||VORD.k!==k||VORD.v.length!==v.length)VORD={k,v:shuffle(v)};return VORD.v};
+var VORD=null;const shuffleV=v=>{const k=st.exam+lvId();if(!VORD||VORD.k!==k||VORD.v.length!==v.length)VORD={k,v:shuffle(v)};return VORD.v};
 function phrases(ex){
   return H(ex,"常考片語")+`<p class="lead">片語常出現在填空與聽力題，記住整句例句最有效。</p><div class="list">${ex.p.map(([w,z,e])=>`<div class="row"><b>${esc(w)}</b><div><strong>${z}</strong><br><span class="eg">${esc(e)}</span></div>${sayBtn(e)}</div>`).join("")}</div>`;
 }
@@ -324,7 +342,7 @@ function buildMock(inc){
   return {exam:st.exam,lv:lvId(),secs,si:0,done:false};
 }
 let M0=null,RESUME=null;
-function saveM(){try{if(M&&!M.done)localStorage.setItem("eng4-mockrun",JSON.stringify(M,(k,v)=>k==="_u"?undefined:v));else localStorage.removeItem("eng4-mockrun")}catch(e){}}
+function saveM(){if(M&&!M.done)RAW.set(K("eng4-mockrun"),JSON.stringify(M,(k,v)=>k==="_u"?undefined:v));else RAW.del(K("eng4-mockrun"))}
 (()=>{const sv=ls("eng4-mockrun",null);if(sv&&Array.isArray(sv.secs)&&E[sv.exam]&&!sv.done)RESUME=sv})();
 function mock(ex){
   if(M&&!M.done)return mockRun();
@@ -464,6 +482,7 @@ function setSec(s,fromHash){
 }
 addEventListener("popstate",()=>{const h=location.hash.slice(1);if(SECS.some(x=>x[0]===h)&&h!==st.sec)setSec(h,true)});
 function act(a,t){
+  if(a==="acct"){if(M&&!M.done)return flash("考試進行中，交卷後再切換帳號");return openAcct()}
   const P=pool();
   if(a==="goal"){const id=lvId();if(goals[st.exam]===id)delete goals[st.exam];else goals[st.exam]=id;ss("eng4-goal",goals);render()}
   else if(a==="hide"){st.hide=!st.hide;render();snap()}
@@ -483,7 +502,7 @@ function act(a,t){
   else if(a==="mknext"){if(!t.dataset.sure&&M.secs[M.si].k!=="S"){t.dataset.sure=1;t.textContent="確定交出這一節？再按一次";return}nextSection()}
   else if(a==="mkquit"){if(!M.quit){M.quit=true;t.textContent="確定放棄？再按一次";return}stopAudio(true);clearInterval(MTI);stopTimer();M=null;saveM();render()}
   else if(a==="mkresume"){M=RESUME;RESUME=null;st.exam=M.exam;st.lv[M.exam]=M.lv;delete M.quit;startSection(true);render();scrollTo({top:0})}
-  else if(a==="mkdrop"){RESUME=null;try{localStorage.removeItem("eng4-mockrun")}catch(e){}render()}
+  else if(a==="mkdrop"){RESUME=null;RAW.del(K("eng4-mockrun"));render()}
   else if(a==="audpause")pauseAudio()
   else if(a==="audstop")stopAudio()
   else if(a==="mkagain"){M=null;render()}
@@ -505,6 +524,8 @@ document.addEventListener("input",e=>{const t=e.target;
 addEventListener("pagehide",()=>saveM());
 document.addEventListener("keydown",e=>{
   const tg=e.target,typing=/INPUT|TEXTAREA|SELECT/.test(tg.tagName);
+  if(e.key==="Escape"&&ACCT){if(ACCT.mode!=="welcome")closeAcct();e.preventDefault();return}
+  if(ACCT)return;
   if(e.key==="Escape"&&AUD.on){stopAudio();e.preventDefault();return}
   if(typing||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key===" "&&AUD.on&&tg.tagName!=="BUTTON"){pauseAudio();e.preventDefault();return}
@@ -517,7 +538,7 @@ document.addEventListener("keydown",e=>{
 setInterval(()=>{if(!(M&&!M.done)&&!tm){const n=dueList().length,b=document.querySelector('[data-sec="rv"]');if(b){const cur2=b.querySelector(".badge");if((cur2?+cur2.textContent:0)!==n)b.innerHTML="記憶複習"+(n?`<span class="badge">${n}</span>`:"")}}},30000);
 
 function snap(){const o={exam:st.exam,sec:st.sec,rate:st.rate,hide:st.hide,lv:st.lv,acc:st.acc,vmode:st.vmode,gsub:st.gsub};ss("eng4-st",o);window.claude?.hot?.snapshot?.(()=>o)}
-function start(d){
+function applySt(d){
   if(!d||!Object.keys(d).length)d=ls("eng4-st",{});
   if(d&&E[d.exam])st.exam=d.exam;
   if(d&&SECS.some(s=>s[0]===d.sec))st.sec=d.sec;else if(d&&d.sec==="m")st.sec="sp";else if(d&&d.sec==="w")st.sec="rv";
@@ -525,8 +546,83 @@ function start(d){
   if(d){st.hide=!!d.hide;if(d.lv&&typeof d.lv==="object")st.lv=d.lv;if(d.acc&&(d.acc==="mix"||ACC[d.acc]))st.acc=d.acc;if(d.vmode==="card")st.vmode="card";if(d.gsub&&typeof d.gsub==="object")st.gsub=d.gsub}
   {const h=location.hash.slice(1);if(SECS.some(x=>x[0]===h))st.sec=h}
   if(RESUME){st.exam=RESUME.exam;st.sec="mk"}
-  render();snap();
 }
+function start(d){applySt(d);render();snap();if(NEWUSER){NEWUSER=false;openAcct("welcome")}}
+
+/* ===== 帳號畫面 ===== */
+let ACCT=null;
+const initial=n=>(String(n).trim()[0]||"?").toUpperCase();
+const avatar=(p,s=36)=>`<span class="av" style="background:${p.color};width:${s}px;height:${s}px;font-size:${s*.45}px" aria-hidden="true">${esc(initial(p.name))}</span>`;
+function drawMe(){const p=me(),b=$("me");if(b&&p)b.innerHTML=`${avatar(p,30)}<span class="mename">${esc(p.name)}</span>`}
+function statsOf(id){let srsN=0,done=0;try{srsN=Object.keys(JSON.parse(RAW.get(K("eng4-srs",id))||"{}")).length;done=Object.values(JSON.parse(RAW.get(K("eng4-days",id))||"{}")).reduce((x,y)=>x+y,0)}catch(e){}return {srsN,done}}
+function loadAll(){
+  stopAudio(true);stopTimer();clearInterval(MTI);
+  goals=ls("eng4-goal",{});pass=ls("eng4-pass",{});hist=ls("eng4-mock",[]);srs=ls("eng4-srs",{});days=ls("eng4-days",{});
+  const sv=ls("eng4-mockrun",null);RESUME=sv&&Array.isArray(sv.secs)&&E[sv.exam]&&!sv.done?sv:null;
+  M=null;SPR=null;RVR=null;LP={open:null,reveal:false};MINC=null;CLR=false;VORD=null;for(const k in POOL)delete POOL[k];
+  st={exam:"toeic",sec:"v",rate:0.9,hide:false,lv:{},acc:"mix",vmode:"list"};$("rate").value=.9;$("rateOut").textContent="0.9×";
+  applySt(ls("eng4-st",{}));render();snap();
+}
+function switchTo(id){if(M&&!M.done)saveM();PROF.cur=id;const p=me();p.last=Date.now();saveProf();loadAll();closeAcct();flash(`已切換到「${p.name}」`)}
+function openAcct(mode){ACCT={mode:mode||"list",edit:null,del:null,exp:null,color:COLORS[(PROF.list.length)%COLORS.length]};drawAcct();$("acct").hidden=false;document.body.style.overflow="hidden";setTimeout(()=>{const f=$("acct").querySelector("input:not([type=radio]),button");f&&f.focus()},30)}
+function closeAcct(){ACCT=null;$("acct").hidden=true;document.body.style.overflow="";const b=$("me");b&&b.focus()}
+const colorPick=sel=>`<div class="cpick" role="radiogroup" aria-label="帳號顏色">${COLORS.map(c=>`<button type="button" role="radio" aria-checked="${c===sel}" aria-label="顏色" data-color="${c}" style="background:${c}"></button>`).join("")}</div>`;
+function drawAcct(){
+  const A=ACCT,box=$("acctbox");if(!A)return;
+  if(A.mode==="welcome"){box.innerHTML=`<div class="shead"><h2 id="acth">歡迎！先建立你的帳號</h2></div>
+    <p class="lead">練習紀錄、記憶複習、目標等級和模擬考成績都會存在你的帳號裡。家人或同學用同一台裝置時，各自建立帳號就不會混在一起。</p>
+    <form id="pform" data-mode="welcome"><label class="flabel" for="pname">你的名字</label><input id="pname" class="search" maxlength="16" placeholder="例如：小明" autocomplete="nickname" required>
+    <label class="flabel">頭像顏色</label>${colorPick(A.color)}
+    <div class="tools" style="margin:18px 0 0"><button class="btn">建立帳號，開始練習</button><button type="button" class="btn ghost" data-act="acskip">先不用</button></div></form>`;return}
+  const list=PROF.list.slice().sort((x,y)=>(y.id===PROF.cur)-(x.id===PROF.cur)||(y.last||0)-(x.last||0));
+  box.innerHTML=`<div class="shead"><h2 id="acth">帳號管理</h2><button class="mini" data-act="acclose">關閉</button></div>
+  <p class="lead">每個帳號有自己的練習紀錄、記憶複習、目標與模擬考成績。帳號存在這台裝置的瀏覽器裡，要換裝置請用下方的備份碼。</p>
+  <div class="plist">${list.map(p=>{const s=statsOf(p.id),cur=p.id===PROF.cur;
+    if(A.edit===p.id)return `<form class="pcard" id="rform" data-id="${p.id}">${avatar(p,44)}<div class="pmain"><input id="rname" class="search" maxlength="16" value="${esc(p.name)}" aria-label="新名字" required>${colorPick(A.ecolor||p.color)}</div><div class="pbtns"><button class="btn sm">儲存</button><button type="button" class="mini" data-act="acedit" data-id="">取消</button></div></form>`;
+    return `<div class="pcard${cur?" cur":""}">${avatar(p,44)}<div class="pmain"><b>${esc(p.name)}${cur?'<span class="tag" style="margin:0 0 0 8px">使用中</span>':""}</b><span class="meta">記憶庫 ${s.srsN} 題・累計練習 ${s.done} 題${p.last?`・最後使用 ${new Date(p.last).toLocaleDateString("zh-TW")}`:""}</span></div>
+    <div class="pbtns">${cur?"":`<button class="btn sm" data-act="acswitch" data-id="${p.id}">切換</button>`}<button class="mini" data-act="acedit" data-id="${p.id}">改名</button>${PROF.list.length>1?`<button class="mini" data-act="acdel" data-id="${p.id}">${A.del===p.id?"確定刪除？再按一次":"刪除"}</button>`:""}</div></div>`}).join("")}</div>
+  ${A.del?`<p class="note" style="margin:0 0 10px">刪除後，這個帳號的所有紀錄都會消失，無法復原。建議先匯出備份。</p>`:""}
+  <form id="pform" data-mode="new" class="card"><h3 class="h3">新增帳號</h3><input id="pname" class="search" style="width:100%" maxlength="16" placeholder="名字，例如：小明" aria-label="新帳號名字" required>
+  <label class="flabel">頭像顏色</label>${colorPick(A.color)}<div class="tools" style="margin:14px 0 0"><button class="btn">建立並切換</button></div></form>
+  <div class="card"><h3 class="h3">備份與換裝置</h3><p style="margin:0 0 12px">把「${esc(me().name)}」匯出成備份碼，到另一台裝置或瀏覽器匯入，就能接著練。</p>
+  <div class="tools" style="margin:0"><button class="btn ghost" data-act="acexp">匯出目前帳號</button><button class="btn ghost" data-act="acimp">匯入備份</button></div>
+  ${A.exp==="out"?`<textarea id="expbox" rows="5" readonly style="margin-top:12px">${esc(exportCode())}</textarea><div class="tools" style="margin:10px 0 0"><button class="btn sm" data-act="accopy">複製備份碼</button><button class="btn sm ghost" data-act="acdl">下載成檔案</button></div>`:""}
+  ${A.exp==="in"?`<textarea id="impbox" rows="5" style="margin-top:12px" placeholder="貼上備份碼，或選擇備份檔案"></textarea><div class="tools" style="margin:10px 0 0"><label class="btn sm ghost" style="cursor:pointer">選擇檔案<input type="file" id="impfile" accept=".json,.txt,application/json,text/plain" hidden></label><button class="btn sm" data-act="acdoimp">匯入成新帳號</button></div>`:""}</div>`;
+}
+function exportCode(){const p=me(),data={};DATA_KEYS.forEach(k=>{const v=RAW.get(K(k));if(v!=null&&k!=="eng4-wrong")data[k]=v});return JSON.stringify({app:"eng4",v:1,name:p.name,color:p.color,at:new Date().toISOString(),data})}
+function importCode(txt){
+  let o;try{o=JSON.parse(String(txt).trim())}catch(e){return flash("備份碼格式不正確")}
+  if(!o||o.app!=="eng4"||typeof o.data!=="object")return flash("這不是本網站的備份碼");
+  let name=String(o.name||"匯入的帳號").slice(0,16);if(PROF.list.some(p=>p.name===name))name=(name.slice(0,12)+"（匯入）");
+  const id=newId();let ok=true;
+  for(const k of DATA_KEYS)if(typeof o.data[k]==="string")ok=RAW.set(K(k,id),o.data[k])&&ok;
+  if(!ok){DATA_KEYS.forEach(k=>RAW.del(K(k,id)));return flash("瀏覽器儲存空間不足，匯入失敗")}
+  PROF.list.push({id,name,color:COLORS.includes(o.color)?o.color:COLORS[0],created:Date.now(),last:Date.now()});switchTo(id);
+}
+function acctAct(a,t){
+  const A=ACCT;if(!A)return;const id=t.dataset.id;
+  if(a==="acclose"||a==="acskip")closeAcct();
+  else if(a==="acswitch")switchTo(id);
+  else if(a==="acedit"){A.edit=id||null;A.ecolor=null;A.del=null;drawAcct();const f=$("rname");f&&f.focus()}
+  else if(a==="acdel"){if(A.del!==id){A.del=id;drawAcct();return}
+    DATA_KEYS.forEach(k=>RAW.del(K(k,id)));PROF.list=PROF.list.filter(p=>p.id!==id);const wasCur=PROF.cur===id;if(wasCur)PROF.cur=PROF.list[0].id;saveProf();A.del=null;
+    if(wasCur){loadAll();flash(`已刪除帳號，切換到「${me().name}」`)}else flash("已刪除帳號");drawAcct()}
+  else if(a==="acexp"){A.exp=A.exp==="out"?null:"out";drawAcct()}
+  else if(a==="acimp"){A.exp=A.exp==="in"?null:"in";drawAcct()}
+  else if(a==="accopy"){const v=$("expbox").value;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>flash("已複製備份碼"),()=>{$("expbox").select();flash("請長按或用 Ctrl+C 複製")})}
+  else if(a==="acdl"){try{const b=new Blob([exportCode()],{type:"application/json"}),u=URL.createObjectURL(b),l=document.createElement("a");l.href=u;l.download=`英檢練習備份-${me().name}.json`;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}catch(e){flash("這裡無法下載檔案，請改用「複製備份碼」")}}
+  else if(a==="acdoimp"){const v=$("impbox").value;if(!v.trim())return flash("請先貼上備份碼或選擇檔案");importCode(v)}
+}
+document.addEventListener("submit",e=>{const f=e.target;if(!ACCT)return;e.preventDefault();
+  if(f.id==="pform"){const name=$("pname").value.trim().slice(0,16);if(!name)return;
+    if(f.dataset.mode==="welcome"){const p=me();p.name=name;p.color=ACCT.color;saveProf();closeAcct();render();flash(`歡迎，${name}！`);return}
+    const id=newId();PROF.list.push({id,name,color:ACCT.color,created:Date.now(),last:Date.now()});switchTo(id)}
+  else if(f.id==="rform"){const p=PROF.list.find(x=>x.id===f.dataset.id),name=$("rname").value.trim().slice(0,16);if(p&&name){p.name=name;if(ACCT.ecolor)p.color=ACCT.ecolor;saveProf();ACCT.edit=null;drawAcct();drawMe()}}});
+$("acct").addEventListener("click",e=>{
+  if(e.target.id==="acct")return closeAcct();
+  const c=e.target.closest("[data-color]");if(c){if(ACCT.edit)ACCT.ecolor=c.dataset.color;else ACCT.color=c.dataset.color;c.parentElement.querySelectorAll("[data-color]").forEach(x=>x.setAttribute("aria-checked",x===c));return}
+  const b=e.target.closest("[data-act]");if(b){e.stopPropagation();acctAct(b.dataset.act,b)}},true);
+$("acct").addEventListener("change",e=>{if(e.target.id==="impfile"){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$("impbox").value=r.result};r.readAsText(f)}});
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 try{if("serviceWorker" in navigator&&location.protocol==="https:"){const had=!!navigator.serviceWorker.controller;navigator.serviceWorker.register("sw.js").then(r=>r.update()).catch(()=>{});navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!(M&&!M.done))flash("網站已更新到最新版本")})}}catch(e){}
 }

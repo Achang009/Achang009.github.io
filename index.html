@@ -40,7 +40,7 @@ body.examing header{padding-bottom:20px}
 @media(max-width:640px){.exams{grid-template-columns:repeat(2,minmax(0,1fr));padding-bottom:14px}.exams button{border-radius:12px;min-height:76px}}
 </style>
 <header><div class="wrap">
-  <h1>英文檢定練習站</h1>
+  <div class="hrow"><h1>英文檢定練習站</h1><button class="me" id="me" data-act="acct" aria-label="帳號管理"></button></div>
   <p>多益、雅思、托福、全民英檢一次練：依等級分題庫，長短題分開練、照正式規格的模擬考，還會在對的時間把你快忘記的題目再考一次。</p>
   <div class="exams" id="exams"></div>
 </div></header>
@@ -226,6 +226,28 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 </style>
 <main class="wrap" id="main"></main>
 <nav class="bnav" id="bnav" aria-label="主要功能"></nav>
+<style>
+.hrow{display:flex;align-items:center;gap:12px;justify-content:space-between}
+.me{display:flex;align-items:center;gap:8px;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:4px 14px 4px 4px;min-height:44px;max-width:50%}
+.me:hover{background:rgba(255,255,255,.2)}.mename{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{display:inline-grid;place-items:center;border-radius:50%;color:#fff;font-weight:800;flex:none;font-family:"Outfit","Noto Sans TC",sans-serif}
+.me .av{box-shadow:0 0 0 2px #fff}
+.acct{position:fixed;inset:0;z-index:40;background:rgba(10,12,20,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.acct[hidden]{display:none}
+.sheet{background:var(--bg);color:var(--ink);width:min(620px,100%);max-height:calc(100dvh - 32px);overflow:auto;border-radius:20px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+.shead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}.shead h2{font-size:24px;margin:0}
+.plist{display:grid;gap:10px;margin-bottom:16px}
+.pcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 14px;align-items:center;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--card)}
+.pcard.cur{border-color:var(--ex)}.pmain{display:flex;flex-direction:column;gap:4px}.pmain b{font-size:17px;display:flex;align-items:center;flex-wrap:wrap}
+.pbtns{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.flabel{display:block;font-weight:700;font-size:14px;margin:14px 0 6px}
+.cpick{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}.cpick button{width:34px;height:34px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px var(--line)}
+.cpick button[aria-checked=true]{border-color:var(--bg);box-shadow:0 0 0 3px var(--ink)}
+.sheet .search{width:100%}
+@media(max-width:720px){.acct{padding:0;align-items:flex-end}.sheet{border-radius:20px 20px 0 0;max-height:92dvh;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .pcard{grid-template-columns:auto minmax(0,1fr)}.pbtns{grid-column:1/-1;justify-content:flex-start}.me{padding:3px 10px 3px 3px;min-height:40px}.me .av{width:26px!important;height:26px!important}.mename{font-size:14px;max-width:7em}}
+</style>
+<div class="acct" id="acct" hidden><div class="sheet" id="acctbox" role="dialog" aria-modal="true" aria-labelledby="acth"></div></div>
 
 <style>
 .aud{position:fixed;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));z-index:20;width:min(580px,calc(100% - 20px));background:#15171c;color:#fff;border-radius:16px;padding:12px 14px 10px;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;box-shadow:0 12px 32px rgba(0,0,0,.35)}
