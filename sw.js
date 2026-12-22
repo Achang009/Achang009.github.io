@@ -1,5 +1,5 @@
 /* 離線快取：有網路時一律抓最新版（同時更新快取），沒網路時才用快取。 */
-const C="eng4-v9";
+const C="eng4-v10";
 const CORE=["./","index.html","app.js","base.js","levels.js","more.js","more2.js","manifest.webmanifest","icon.svg"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

@@ -226,6 +226,43 @@ button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 </style>
 <main class="wrap" id="main"></main>
 <nav class="bnav" id="bnav" aria-label="主要功能"></nav>
+<div class="lk" id="lk" hidden role="dialog" aria-label="單字查詢"></div>
+<style>
+.micbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}.micbar b{display:flex;align-items:center}
+.spkg{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px}
+@media(max-width:860px){.spkg{grid-template-columns:minmax(0,1fr)}}
+.ansbox{position:relative;background:var(--bg);border:1.5px dashed var(--line);border-radius:12px;padding:14px 16px;align-self:start}
+.ansh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.ansp{margin:0;font-family:"Outfit","Noto Sans TC",sans-serif;line-height:1.75;white-space:pre-line}
+.ansbox.hid:not(.show){cursor:pointer}.ansbox.hid:not(.show) .ansp,.ansbox.hid:not(.show) .anstip{filter:blur(7px);user-select:none}
+.anscover{display:block;text-align:center;font-weight:700;color:var(--ex);margin-top:10px}.ansbox.show .anscover{display:none}
+.srbox:empty{display:none}
+.srlive{border:2px solid var(--hot);border-radius:12px;padding:12px 14px;margin-top:4px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--hot);margin-right:8px;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.trans{margin:6px 0 0;font-family:"Outfit","Noto Sans TC",sans-serif;font-size:17px;line-height:1.6}
+.srres{border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;margin-top:4px;background:var(--bg)}
+.srscore{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px}.srscore b{font:800 38px/1 "Outfit";color:var(--ex)}
+.cmp{font-family:"Outfit",sans-serif;font-size:17px;line-height:1.9;margin:6px 0}
+.cmp .ok,.kw .ok{color:var(--ok)}.cmp .pt{color:var(--hot)}.cmp .no{color:var(--bad);text-decoration:underline wavy;text-underline-offset:4px}
+.kw{font-family:"Outfit",sans-serif;color:var(--mute);line-height:1.9;margin:6px 0}.kw .ok{font-weight:700}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:4px 12px;margin:4px 4px 0 0;font:15px "Outfit",sans-serif;min-height:34px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips span{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:14px}
+.tips{margin:8px 0 0;padding-left:20px}
+.w{cursor:pointer;border-radius:3px}.w:hover{background:color-mix(in srgb,var(--ex) 14%,transparent)}.w.on{background:color-mix(in srgb,var(--hot) 32%,transparent)}
+.lkp{cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px}
+.lk{position:fixed;z-index:30;width:min(360px,calc(100vw - 20px));background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.25);padding:14px 16px 12px}
+.lk[hidden]{display:none}
+.lkh{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding-right:60px}.lkh b{font:800 26px "Outfit",sans-serif;color:var(--ex)}
+.ipa{font-family:system-ui,"Segoe UI","Noto Sans",sans-serif;color:var(--mute);font-size:16px}
+.lkx{position:absolute;top:10px;right:10px}
+.lkb{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}.lkb .btn svg{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
+.lkt{margin:8px 0;white-space:pre-line;line-height:1.6}
+.lktag{margin:4px 0}.lktag span{display:inline-block;font-size:12px;font-weight:700;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-right:4px}
+.lkbank{background:var(--card);border-radius:10px;padding:8px 10px;margin:8px 0 0;font-size:14px}
+a.mini{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)}
+@media(max-width:720px){.lk{left:8px!important;right:8px;top:auto!important;bottom:calc(72px + env(safe-area-inset-bottom));width:auto;border-radius:16px}body.examing .lk{bottom:12px}}
+</style>
 <style>
 .hrow{display:flex;align-items:center;gap:12px;justify-content:space-between}
 .me{display:flex;align-items:center;gap:8px;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:4px 14px 4px 4px;min-height:44px;max-width:50%}
@@ -262,7 +299,7 @@ main{padding-bottom:110px}
 </style>
 <div id="aud" class="aud" hidden role="region" aria-label="語音播放控制" aria-live="polite"><div class="audtx"><b id="audt"></b><span id="audm"></span></div><button class="btn sm" id="audp" data-act="audpause">暫停</button><button class="btn sm stop" data-act="audstop">■ 停止</button><div class="audbar"><i id="audbar"></i></div><span class="kbd">快捷鍵：Esc 停止・空白鍵 暫停／繼續</span></div>
 
-<footer class="wrap note" style="padding-bottom:30px">所有題目、短文、對話與範例皆為本站原創的仿真練習題，不是官方考古題；官方範例題請見各考試主辦單位（ETS、British Council／IDP、LTTC 語言訓練測驗中心）。發音與口音使用瀏覽器內建語音，種類依裝置而定，Microsoft Edge 通常提供最多種英語口音。練習紀錄、記憶複習與模擬考成績只存在這個瀏覽器。</footer>
+<footer class="wrap note" style="padding-bottom:30px">所有題目、短文、對話與範例皆為本站原創的仿真練習題，不是官方考古題；官方範例題請見各考試主辦單位（ETS、British Council／IDP、LTTC 語言訓練測驗中心）。發音與口音使用瀏覽器內建語音，種類依裝置而定，Microsoft Edge 通常提供最多種英語口音。練習紀錄、記憶複習與模擬考成績只存在這個瀏覽器。單字查詢使用開源的 ECDICT 英漢字典資料（MIT 授權）。</footer>
 
 <script src="base.js"></script>
 <script src="levels.js"></script>

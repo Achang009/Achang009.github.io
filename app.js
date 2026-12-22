@@ -36,7 +36,7 @@ const TYPE={cloze:"段落填空",rc:"閱讀理解",daily:"日常閱讀",academic
 const LISTEN=t=>t==="conv"||t==="talk";
 const IV=[6e5,864e5,2592e5,6048e5,13824e5,3024e6];
 
-let st={exam:"toeic",sec:"v",rate:0.9,hide:false,lv:{},acc:"mix",vmode:"list"};
+let st={exam:"toeic",sec:"v",rate:0.9,hide:false,lv:{},acc:"mix",vmode:"list",mic:true,hideAns:false};
 let goals=ls("eng4-goal",{}),pass=ls("eng4-pass",{}),hist=ls("eng4-mock",[]),srs=ls("eng4-srs",{});
 const saveSRS=()=>ss("eng4-srs",srs);
 let days=ls("eng4-days",{});const dkey=(t=new Date())=>`${t.getFullYear()}-${t.getMonth()+1}-${t.getDate()}`;
@@ -93,7 +93,7 @@ const SPLIT=/(?<!\b(?:Mr|Mrs|Ms|Dr|St|Prof|vs))(?<=[.!?])\s+(?=["“(]?[A-Z0-9])
 function speak(lines,labId,onend,meta={}){
   if(!synth){flash("此瀏覽器不支援語音朗讀");return}
   stopAudio(true);try{synth.cancel()}catch(e){}
-  let key=st.acc;
+  let key=meta.acc&&ACC[meta.acc]?meta.acc:st.acc;
   if(key==="mix"){const ok=MIX[st.exam].filter(k=>voicesFor(ACC[k][1]).length);key=ok.length?ok[Math.random()*ok.length|0]:MIX[st.exam][0]}
   let pool=voicesFor(ACC[key][1]),note="";
   if(!pool.length){pool=voicesFor("en");note="（此裝置無此口音，已改用其他英語語音）"}
@@ -177,17 +177,236 @@ function setCard(s,items,o){
 }
 
 /* 計時器（口說） */
-function runTimer(id,prep,time,done){
-  stopTimer();let phase=prep?"prep":"ans",left=prep||time,total=left;if(phase==="ans")beep();
-  const draw=()=>{const c=$("clk"+id),p=$("ph"+id),t=$("tr"+id);if(!c)return;c.textContent=fmt(left);p.textContent=phase==="prep"?"準備中…":phase==="ans"?"作答中，請開口說！":"時間到 ✓";t.style.width=(100-left/total*100)+"%"};
-  draw();tm={id,iv:setInterval(()=>{left--;if(left<=0){if(phase==="prep"){phase="ans";left=total=time;beep()}else{phase="end";left=0;draw();beep();clearInterval(tm.iv);tm=null;done&&done();return}}draw()},1000)};
+function runTimer(id,prep,time,done,onAns){
+  stopTimer();let phase=prep?"prep":"ans",left=prep||time,total=left;
+  const draw=()=>{const c=$("clk"+id),p=$("ph"+id),t=$("tr"+id);if(!c)return;c.textContent=fmt(left);p.textContent=phase==="prep"?"準備中…":phase==="ans"?"作答中，請開口說！":"時間到 ✓";if(t)t.style.width=(100-left/total*100)+"%"};
+  const fin=()=>{if(!tm||tm.id!==id)return;clearInterval(tm.iv);tm=null;phase="end";left=0;draw();beep();done&&done()};
+  draw();tm={id,fin,iv:setInterval(()=>{left--;if(left<=0){if(phase==="prep"){phase="ans";left=total=time;beep();onAns&&onAns()}else{fin();return}}draw()},1000)};
+  if(phase==="ans"){beep();onAns&&onAns()}
 }
 function stopTimer(){if(tm){clearInterval(tm.iv);tm=null}}
 const timerUI=(id,prep,time)=>`<span class="clock" id="clk${id}">${fmt(prep||time)}</span><span class="phase" id="ph${id}">${prep?`準備 ${prep} 秒・`:""}作答 ${time} 秒</span>`;
 
+/* ======== 語音辨識（麥克風）與口說評分 ======== */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent),IS_EDGE=/Edg\//.test(navigator.userAgent);
+let DICTN=null,DICTH=false;
+try{const u=window.claude&&window.claude.use;if(typeof u==="function")u("dictation").then(d=>{if(d){DICTN=d;if(st.sec==="s"&&!(M&&!M.done))render()}}).catch(()=>{})}catch(e){}
+const recAvail=()=>!!(DICTN||SR);
+const MICI='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="vertical-align:-3px;margin-right:4px"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const REC={on:false,id:null,txt:"",interim:"",err:null,want:false,gate:false,mode:null,r:null,t0:0,upd:null,done:null};
+const recLang=()=>["uk","au","ca","nz","ie","in","za","sg"].includes(st.acc)?ACC[st.acc][1]:"en-US";
+const recText=()=>(REC.txt+" "+REC.interim).replace(/\s+/g," ").trim();
+const recUpd=()=>{if(REC.upd)REC.upd(recText())};
+function recStart(id,upd,done,gate){
+  const wasD=REC.on&&REC.mode==="d";recStop(true);REC.tok=(REC.tok||0)+1;
+  Object.assign(REC,{on:true,id,txt:"",interim:"",err:null,want:true,gate:!!gate,t0:Date.now(),upd,done,ign:wasD?Date.now()+1200:0});
+  if(DICTN&&typeof DICTN.start==="function"){REC.mode="d";dictStart()}else if(SR){REC.mode="s";srSession()}else{REC.err="unsupported";recEnd()}
+}
+function recOpenGate(){if(REC.on&&REC.gate){REC.gate=false;REC.txt="";REC.interim="";REC.t0=Date.now();recUpd()}}
+function recStop(silent){
+  if(!REC.on)return;
+  if(silent){REC.upd=null;REC.done=null}
+  REC.want=false;const tk=REC.tok;
+  if(REC.mode==="d"){try{DICTN.stop().then(()=>setTimeout(()=>{if(REC.on&&REC.tok===tk)recEnd()},250),()=>{if(REC.tok===tk)recEnd()})}catch(e){recEnd()}}
+  else{try{REC.r&&REC.r.stop()}catch(e){}setTimeout(()=>{if(REC.on&&REC.tok===tk&&!REC.want)recEnd()},2500)}
+}
+function recEnd(){if(!REC.on)return;REC.on=false;REC.want=false;REC.txt=recText();REC.interim="";const cb=REC.done,dur=(Date.now()-REC.t0)/1000;REC.done=null;REC.upd=null;if(cb)cb(REC.txt,REC.err,dur)}
+function dictStart(){
+  const d=DICTN;
+  if(!DICTH){DICTH=true;try{
+    d.onPartial(({text})=>{if(REC.on&&REC.mode==="d"&&!REC.gate){REC.interim=text||"";recUpd()}});
+    d.onFinal(({text})=>{if(REC.on&&REC.mode==="d"&&!REC.gate){REC.txt=(REC.txt+" "+(text||"")).trim();REC.interim="";recUpd()}});
+    d.onState(({state,reason})=>{if(state==="idle"&&REC.on&&REC.mode==="d"&&Date.now()>(REC.ign||0)){if(reason&&!/stopped/.test(reason))REC.err=REC.err||reason;recEnd()}})}catch(e){}}
+  try{const p=d.start();if(p&&p.catch)p.catch(e=>{REC.err=(e&&(e.code||e.reason||e.name||e.message))||"not_granted";recEnd()})}catch(e){REC.err="start";recEnd()}
+}
+function srSession(){
+  const tk=REC.tok;let r;try{r=new SR()}catch(e){REC.err="unsupported";recEnd();return}
+  REC.r=r;r.lang=recLang();r.interimResults=true;r.maxAlternatives=1;r.continuous=!MOBILE;
+  r.onresult=e=>{if(REC.tok!==tk)return;let f="",tmp="";for(let i=0;i<e.results.length;i++){const x=e.results[i],a=x[0];if(x.isFinal&&!(MOBILE&&a.confidence===0))f+=a.transcript+" ";else tmp+=a.transcript+" "}REC.interim=(f+" "+tmp).trim();recUpd()};
+  r.onerror=e=>{if(REC.tok!==tk||e.error==="no-speech"||e.error==="aborted")return;REC.err=e.error;REC.want=false};
+  r.onend=()=>{if(REC.tok!==tk)return;REC.txt=recText();REC.interim="";if(REC.want&&REC.on&&!REC.err)setTimeout(()=>{if(REC.want&&REC.on)srSession()},MOBILE?150:50);else recEnd()};
+  try{r.start()}catch(e){REC.err="start";recEnd()}
+}
+function errMsg(e){
+  e=String(e||"");
+  if(/not.allowed|not_granted|service-not-allowed|denied/i.test(e))return "麥克風權限被拒絕，或這個頁面不允許使用麥克風。請點網址列左邊的圖示允許麥克風後再試一次。";
+  if(/dismissed/.test(e))return "麥克風權限視窗被關掉了，再按一次開始，並選「允許」。";
+  if(/audio-capture/.test(e))return "找不到麥克風：請確認裝置有麥克風，而且沒有被其他程式占用。";
+  if(/network/.test(e))return IS_EDGE?"Edge 的語音辨識服務目前連不上（這是 Edge 的已知問題），請改用 Chrome 開啟網站練口說。":"語音辨識需要網路連線，請確認網路後再試一次。";
+  if(/language/.test(e))return "這個瀏覽器不支援英文語音辨識，請改用 Chrome。";
+  if(/unsupported/.test(e))return "這個瀏覽器不支援語音辨識，請改用電腦或手機的 Chrome。";
+  if(/hidden/.test(e))return "切換到其他分頁或 App 時辨識會自動停止，請回到這頁再試一次。";
+  return "語音辨識發生錯誤（"+e+"），請再試一次。";
+}
+/* 文字正規化與比對 */
+const ONES="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" "),TENS=",,twenty,thirty,forty,fifty,sixty,seventy,eighty,ninety".split(",");
+function n2w(n){if(n<20)return ONES[n];if(n<100)return TENS[n/10|0]+(n%10?" "+ONES[n%10]:"");if(n<1000)return ONES[n/100|0]+" hundred"+(n%100?" "+n2w(n%100):"");
+  if(n<10000){const h=n/100|0,r=n%100;if((n>=1100&&n<2000)||n>=2010)return n2w(h)+" "+(r?(r<10?"oh "+ONES[r]:n2w(r)):"hundred");return n2w(n/1000|0)+" thousand"+(n%1000?" "+n2w(n%1000):"")}return String(n)}
+function normWords(s){
+  s=" "+String(s).toLowerCase().replace(/[’‘]/g,"'")+" ";
+  s=s.replace(/\$(\d+)/g,"$1 dollars").replace(/(\d+)\s?%/g,"$1 percent").replace(/\ba\.\s?m\./g,"am").replace(/\bp\.\s?m\./g,"pm").replace(/(\d+):(\d+)/g,(m,a,b)=>a+" "+(+b===0?"":(+b<10?"oh "+(+b):b))).replace(/(\d),(\d{3})/g,"$1$2");
+  s=s.replace(/\d+/g,m=>n2w(+m));
+  s=s.replace(/\bwon't\b/g,"will not").replace(/\bcan't\b/g,"can not").replace(/\bcannot\b/g,"can not").replace(/\b(it|that|there|what|he|she|who|where|here|let)'s\b/g,(m,a)=>a==="let"?"let us":a+" is").replace(/n't\b/g," not").replace(/'re\b/g," are").replace(/'m\b/g," am").replace(/'ve\b/g," have").replace(/'ll\b/g," will").replace(/'d\b/g," would").replace(/'s\b/g,"");
+  return s.replace(/[^a-z' ]+/g," ").replace(/'/g,"").split(/\s+/).filter(Boolean);
+}
+const stem=w=>w.length>4?w.replace(/(ies|es|s|ed|ing|ly)$/,""):w;
+const lev=(a,b)=>{if(Math.abs(a.length-b.length)>1)return 2;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]};
+const weq=(a,b)=>a===b||stem(a)===stem(b)||(a.length>=5&&lev(a,b)<=1);
+function align(T,S){
+  const n=T.length,m=S.length,dp=[];for(let i=0;i<=n;i++)dp.push(new Uint16Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=weq(T[i],S[j])?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const res=[],extra=[];let i=0,j=0;
+  while(i<n&&j<m){if(weq(T[i],S[j])){res.push(1);i++;j++}else if(dp[i+1][j]>=dp[i][j+1]){res.push(0);i++}else{extra.push(S[j]);j++}}
+  while(i<n){res.push(0);i++}while(j<m)extra.push(S[j++]);return {res,extra};
+}
+const STOP=new Set("a an the and or but so of to in on at for with from by as is are was were be been being am do does did have has had i you he she it we they me my your his her its our their this that these those there here what which who whom whose when where why how not no yes very really just also too than then there they them would could should will can may might must shall about into over after before because while if though although some any many much more most such only other another each every one two first second also well like get got make made take took".split(" "));
+const LINKS=["first","firstly","second","secondly","third","finally","because","since","so","however","although","though","for example","for instance","in addition","moreover","also","on the other hand","therefore","as a result","in conclusion","overall","that said","while","such as"];
+function scoreSpeech(sp,txt,dur){
+  const S=normWords(txt);
+  if(sp.target){
+    const disp=sp.target.split(/\s+/).filter(Boolean).map(w=>({w,n:normWords(w)})),T=disp.flatMap(x=>x.n),{res,extra}=align(T,S);let k=0;
+    disp.forEach(x=>{const r=x.n.map(()=>res[k++]);x.ok=r.length?r.every(Boolean):null;x.part=r.some(Boolean)});
+    const ok=res.filter(Boolean).length;
+    return {kind:"read",pct:T.length?Math.round(ok/T.length*100):0,ok,n:T.length,disp:disp.map(x=>({w:x.w,ok:x.ok,part:x.part})),missed:[...new Set(disp.filter(x=>x.ok===false).map(x=>x.w.replace(/^[^A-Za-z]+|[^A-Za-z']+$/g,"")).filter(Boolean))],extra};
+  }
+  const words=S.length,wpm=Math.round(words/(Math.max(dur||0,5)/60)),joined=" "+S.join(" ")+" ",links=LINKS.filter(l=>joined.includes(" "+l+" "));
+  let kw=[],used=[];
+  if(sp.sample){kw=[...new Set(normWords(sp.sample).filter(w=>w.length>=4&&!STOP.has(w)))];const SS=new Set(S.map(stem));used=kw.filter(w=>SS.has(stem(w)))}
+  const tips=[],exp=(sp.time||dur||30)*1.6;
+  if(words<exp*.45)tips.push("回答偏短：試著多加一個理由或具體例子，把作答時間用滿。");
+  if(wpm<90&&words>=8)tips.push(`語速偏慢（每分鐘約 ${wpm} 字），停頓可能太多；先想好「立場＋兩個理由＋例子」的架構再開口。`);
+  if(wpm>175)tips.push("語速偏快，放慢一點讓每個字都清楚。");
+  if(links.length<2)tips.push("多用連接詞（first, because, for example, however）讓回答更有條理。");
+  if(kw.length&&used.length/kw.length<.25)tips.push("可以參考標準答案的關鍵字與句型。");
+  if(!tips.length)tips.push("表現不錯！長度、語速和條理都在合理範圍。");
+  return {kind:"open",words,wpm,links,kw,used,tips};
+}
+const isEn=s=>/^[A-Za-z"“(]/.test(String(s||"").trim());
+const spSpec=s=>(/朗讀|複述|複誦/.test(s.k)&&s.read)?{target:s.read}:{sample:isEn(s.ans)?s.ans:null,time:s.time};
+const mockSpec=it=>it.k==="rep"?{target:it.t[0]}:(it.read&&/朗讀|複述|複誦/.test(it.tag||""))?{target:it.read}:{sample:isEn(it.ans)?it.ans:null,time:it.time};
+const srLive=(txt,gated)=>`<div class="srlive"><b><span class="dot"></span>${gated?"準備時間：嗶聲後開始辨識":"正在聽…說完按「說完了」，或等時間結束"}</b><p class="trans">${esc(txt)||"（請開始說話）"}</p></div>`;
+function srHTML(R){
+  if(!R)return "";
+  if(R.live)return srLive("");
+  if(!R.txt)return `<div class="srres"><p style="margin:0">${esc(R.err?errMsg(R.err):"沒有聽到聲音：請確認麥克風沒有靜音，嗶聲後再開口說。")}</p></div>`;
+  const x=R.res;let h='<div class="srres">';
+  if(x&&x.kind==="read"){
+    h+=`<div class="srscore"><b>${x.pct}%</b><span>辨識準確度：原文 ${x.n} 個字中聽出 ${x.ok} 個</span></div><p class="cmp">${x.disp.map(d=>`<span class="${d.ok===false?(d.part?"pt":"no"):"ok"}">${esc(d.w)}</span>`).join(" ")}</p>`;
+    h+=x.missed.length?`<p style="margin:6px 0">沒聽出來的字（點一下聽正確唸法）：<br>${x.missed.slice(0,20).map(w=>`<button class="chip" data-say="${esc(w)}">${esc(w)}</button>`).join("")}</p>`:`<p class="meta">每個字都辨識到了，咬字很清楚！</p>`;
+    if(x.extra.length)h+=`<p class="meta">多唸或被辨識成別的字：${esc(x.extra.slice(0,15).join(", "))}</p>`;
+    h+=`<details><summary>辨識到的原始文字</summary><p class="trans">${esc(R.txt)}</p></details>`;
+  }else if(x){
+    h+=`<p class="trans">${esc(R.txt)}</p><div class="chips"><span>${x.words} 個字</span><span>語速 ${x.wpm} 字/分</span><span>連接詞 ${x.links.length} 個${x.links.length?"："+esc(x.links.slice(0,5).join(", ")):""}</span>${x.kw.length?`<span>標準答案關鍵字 ${x.used.length}/${x.kw.length}</span>`:""}</div>`;
+    if(x.kw.length)h+=`<p class="kw">${x.kw.slice(0,24).map(w=>`<span class="${x.used.includes(w)?"ok":""}">${esc(w)}</span>`).join(" ")}</p>`;
+    h+=`<ul class="tips">${x.tips.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>`;
+  }
+  return h+`<p class="meta" style="margin:8px 0 0">${x&&x.kind==="read"?"綠色是聽出來的字；紅色是系統沒聽出來的字，通常是漏唸、唸錯或咬字不清楚的地方。":"語音辨識能判斷別人聽不聽得懂你說的話；發音細節可以點單字，聽標準唸法比較。"}</p></div>`;
+}
+const SPKR={};const spKey=i=>st.exam+"|"+lvId()+"|"+i;
+function spRec(i,gate){
+  const s=cur().s[i],k=spKey(i);SPKR[k]={live:true};
+  const b=$("sr"+i);if(b)b.innerHTML=srLive("",gate);
+  const rb=document.querySelector(`[data-rec="${i}"]`);if(rb){rb.innerHTML="■ 說完了";rb.classList.remove("ghost")}
+  recStart("s"+i,txt=>{const x=$("sr"+i);if(x)x.innerHTML=srLive(txt)},(txt,err,dur)=>{
+    const R={txt,err,dur,res:txt?scoreSpeech(spSpec(s),txt,dur):null};SPKR[k]=R;
+    const x=$("sr"+i);if(x){x.innerHTML=srHTML(R);wrapWords(x)}
+    const rb2=document.querySelector(`[data-rec="${i}"]`);if(rb2){rb2.innerHTML=MICI+"再說一次";rb2.classList.add("ghost")}
+    if(tm&&tm.id==="s"+i){stopTimer();const tb=document.querySelector(`[data-timer="${i}"]`);if(tb)tb.textContent="再練一次"}
+  },gate);
+}
+function mRec(it,gate){
+  const b=$("srm");if(b)b.innerHTML=srLive("",gate);
+  recStart("m",txt=>{if(M&&M.spItems&&M.spItems[M.spI]===it){const x=$("srm");if(x)x.innerHTML=srLive(txt)}},(txt,err,dur)=>{
+    it.trans=txt;it.err=err||null;it.dur=dur;it.score=txt?scoreSpeech(mockSpec(it),txt,dur):null;
+    if(M&&M.spItems&&M.spItems[M.spI]===it){const x=$("srm");if(x)x.innerHTML=srHTML({txt,err,dur,res:it.score})}saveM();
+  },gate);
+}
+const micNote=()=>!recAvail()?"這個瀏覽器不支援語音辨識，請改用電腦或手機的 Chrome 開啟網站。":(DICTN?"使用 Claude 的語音輸入辨識。":"")+(IS_EDGE&&!DICTN?"Edge 的語音辨識有時會失敗，若一直出錯請改用 Chrome。":"")+"第一次使用時瀏覽器會詢問麥克風權限；聲音由瀏覽器"+(DICTN?"與 Claude ":"")+"的語音服務轉成文字，本網站不會儲存錄音。";
+function spCard(s,i){
+  const R=SPKR[spKey(i)],read=/朗讀|複述|複誦/.test(s.k)&&s.read,rep=/複述|複誦/.test(s.k),ansText=read?s.read:s.ans,tips=read&&!isEn(s.ans)?s.ans:null;
+  return `<article class="card spk" style="margin:0"><div class="spkg"><div>
+  <span class="tag">${esc(s.k)}</span><p class="prompt">${esc(s.q)}</p>${s.read&&!rep?`<div class="readbox">${esc(s.read)}</div>`:""}
+  <div class="timer"><button class="btn" data-timer="${i}">開始計時</button>${rep?`<button class="btn ghost" data-say="${esc(s.read)}">播放句子</button>`:""}${recAvail()?`<button class="btn ghost" data-rec="${i}">${MICI}直接開口說</button>`:""}${timerUI("s"+i,s.prep,s.time)}</div>
+  <div class="track"><i id="trs${i}"></i></div><div class="srbox" id="sr${i}">${R?srHTML(R):""}</div></div>
+  <aside class="ansbox${st.hideAns?" hid":""}"><div class="ansh"><b>${read?"標準答案（原文）":"標準答案（範例）"}</b>${isEn(ansText)?`<button class="mini" data-say="${esc(ansText)}">聽標準答案</button>`:""}</div>
+  <p class="ansp">${esc(ansText)}</p>${tips?`<p class="note anstip">${esc(tips)}</p>`:""}${st.hideAns?'<span class="anscover">點一下顯示標準答案</span>':""}</aside></div></article>`;
+}
+
+/* ======== 點單字查詢 ======== */
+let DICT=null,DICTP=null,DKEYS=null,LKW=null;
+const loadDict=()=>DICTP||(DICTP=fetch("dict.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(j=>{DICT=j;DKEYS=Object.keys(j.d);return j}).catch(e=>{DICTP=null;throw e}));
+function findWord(raw){
+  const D=DICT.d,I=DICT.i,w=raw.toLowerCase().replace(/[’']s$/,"").replace(/[’]/g,"'");
+  const t=x=>D[x]?x:(I[x]&&D[I[x]]?I[x]:null);let r=t(w);if(r)return r;
+  for(const c of [w.replace(/ies$/,"y"),w.replace(/es$/,""),w.replace(/s$/,""),w.replace(/ied$/,"y"),w.replace(/ed$/,""),w.replace(/ed$/,"e"),w.replace(/ing$/,""),w.replace(/ing$/,"e"),w.replace(/([b-df-hj-np-tv-z])\1(ed|ing)$/,"$1"),w.replace(/er$/,""),w.replace(/est$/,""),w.replace(/ly$/,""),w.replace(/ily$/,"y")])if(c!==w&&c.length>1&&(r=t(c)))return r;
+  return null;
+}
+function lookup(raw){const lw=raw.toLowerCase().replace(/\s+/g," ");if(DICT.d[lw])return {w:lw,e:DICT.d[lw]};if(lw.includes(" ")){for(const v of [lw.replace(/^(be|to|get|make|take) /,""),lw.replace(/ one's /," one's ").replace(/^(.*?) (?:in|on|of|for|to|with)$/,"$1")])if(v!==lw&&DICT.d[v])return {w:v,e:DICT.d[v],from:raw}}const h=raw.includes(" ")?null:findWord(raw);return h?{w:h,e:DICT.d[h],from:raw}:null}
+const shortMean=t=>String(t||"").split("\n")[0].replace(/^[a-z]+\.\s*/,"").split(/[,，;；]/).slice(0,2).join("、").trim().slice(0,18);
+const vmQ=w=>`「${w}」的中文意思是？`;
+const inSrsWord=w=>Object.values(srs).some(r=>r.it.exam===st.exam&&r.it.q===vmQ(w));
+function addWordSRS(w){
+  let it=pool().find(i=>i.k==="vm"&&i.word.toLowerCase()===w);
+  if(!it&&DICT&&DICT.d[w]){const mean=shortMean(DICT.d[w][1]);if(!mean)return false;const ds=[];let g=0;
+    while(ds.length<3&&g++<300){const k=DKEYS[Math.random()*DKEYS.length|0],m=shortMean(DICT.d[k][1]);if(k!==w&&m&&m!==mean&&!ds.includes(m))ds.push(m)}
+    it={k:"vm",c:"vocab",word:w,q:vmQ(w),o:[mean,...ds],a:0,w:`${w} /${DICT.d[w][0]}/ ${DICT.d[w][1].split("\n")[0]}`};it.id=hash(st.exam+"|"+it.q+"|"+mean)}
+  if(!it)return false;srsAdd(it);return true;
+}
+function lkHTML(raw,r,state){
+  const w=r?r.w:raw.toLowerCase(),e=r&&r.e,bank=cur().v.find(v=>v[0].toLowerCase()===w);
+  const accs=[["us","美式"],["uk","英式"]].concat(st.acc!=="mix"&&st.acc!=="us"&&st.acc!=="uk"?[[st.acc,ACC[st.acc][0]]]:[]);
+  return `<button class="mini lkx" data-lkx aria-label="關閉">關閉</button><div class="lkh"><b>${esc(w)}</b>${e&&e[0]?`<span class="ipa">/${esc(e[0])}/</span>`:""}</div>
+  ${r&&r.from&&r.from.toLowerCase()!==w?`<p class="meta" style="margin:2px 0 0">「${esc(r.from)}」是 ${esc(w)} 的變化形</p>`:""}
+  <div class="lkb">${accs.map(([k,n])=>`<button class="btn sm ghost" data-lsay="${k}">${SAY}${n}發音</button>`).join("")}</div>
+  ${state==="loading"?'<p class="meta">查詢中…（第一次查詢會下載字典，約 1 MB）</p>':state==="offline"?'<p class="meta">字典載入失敗，請確認網路連線；仍可聽發音，或到劍橋詞典查詢。</p>':e?`<p class="lkt">${esc(e[1])}</p>${e[2]?`<p class="lktag">${e[2].split(" ").map(t=>`<span>${esc(t)}</span>`).join("")}</p>`:""}`:'<p class="meta">內建字典沒有這個字，可以到劍橋詞典查詢。</p>'}
+  ${bank?`<p class="lkbank"><b>本等級單字</b>：${esc(bank[2])}<br><span class="meta">${esc(bank[3])}</span></p>`:""}
+  <div class="lkb">${state?"":e||bank?`<button class="mini" data-lkadd ${inSrsWord(w)?"disabled":""}>${inSrsWord(w)?"✓ 已在複習中":"＋ 加入複習"}</button>`:""}<a class="mini" href="https://dictionary.cambridge.org/dictionary/english-chinese-traditional/${encodeURIComponent(w.replace(/ /g,"-"))}" target="_blank" rel="noopener">劍橋詞典</a></div>`;
+}
+function placeLk(anchor){
+  const box=$("lk");if(innerWidth<=720||!anchor||!anchor.getBoundingClientRect){box.style.left="";box.style.top="";return}
+  const r=anchor.getBoundingClientRect(),bw=box.offsetWidth,bh=box.offsetHeight;
+  let left=Math.min(Math.max(10,r.left),innerWidth-bw-10),top=r.bottom+8;if(top+bh>innerHeight-10)top=Math.max(10,r.top-bh-8);
+  box.style.left=left+"px";box.style.top=top+"px";
+}
+function openLook(raw,anchor){
+  raw=String(raw).trim().replace(/^[^A-Za-z]+|[^A-Za-z]+$/g,"");if(!raw||raw.length>40)return;
+  document.querySelectorAll(".w.on").forEach(x=>x.classList.remove("on"));if(anchor&&anchor.classList)anchor.classList.add("on");
+  const box=$("lk");LKW={raw,anchor};box.hidden=false;
+  const draw=(r,s)=>{if(LKW&&LKW.raw===raw){LKW.w=r?r.w:raw.toLowerCase();box.innerHTML=lkHTML(raw,r,s);placeLk(anchor)}};
+  if(DICT)draw(lookup(raw));else{draw(null,"loading");loadDict().then(()=>draw(lookup(raw))).catch(()=>draw(null,"offline"))}
+}
+function closeLook(){const b=$("lk");if(b)b.hidden=true;LKW=null;document.querySelectorAll(".w.on").forEach(x=>x.classList.remove("on"))}
+const WSEL=".passage,.readbox,.eg,.prompt,.stem,.why,.ansp,.trans,.cmp,.kw,.post,.wrongl,details p,.word h3";
+const WRE=/[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
+function wrapWords(root){
+  if(!root||(M&&!M.done))return;
+  const els=root.matches&&root.matches(WSEL)?[root]:[];root.querySelectorAll(WSEL).forEach(x=>els.push(x));
+  els.forEach(el=>{
+    if(el.dataset.ww||el.closest("button,a,label,textarea,select,.opt,.fc,.tiles,.bans,.lk"))return;el.dataset.ww="1";
+    const tw=document.createTreeWalker(el,NodeFilter.SHOW_TEXT,{acceptNode:n=>/[A-Za-z]/.test(n.nodeValue)&&!n.parentElement.closest("button,a,.w,textarea")?1:3}),nodes=[];
+    while(tw.nextNode())nodes.push(tw.currentNode);
+    nodes.forEach(n=>{const t=n.nodeValue,fr=document.createDocumentFragment();let last=0;WRE.lastIndex=0;let m;
+      while((m=WRE.exec(t))){if(m.index>last)fr.appendChild(document.createTextNode(t.slice(last,m.index)));const sp=document.createElement("span");sp.className="w";sp.textContent=m[0];fr.appendChild(sp);last=m.index+m[0].length}
+      if(last<t.length)fr.appendChild(document.createTextNode(t.slice(last)));n.parentNode.replaceChild(fr,n)});
+  });
+}
+$("lk").addEventListener("click",e=>{const b=e.target.closest("[data-lkx],[data-lsay],[data-lkadd]");if(!b)return;e.stopPropagation();
+  if(b.dataset.lkx!=null)closeLook();
+  else if(b.dataset.lsay){const w=LKW&&LKW.w;if(w)speak([w],null,null,{acc:b.dataset.lsay,label:w})}
+  else if(b.dataset.lkadd!=null){const w=LKW&&LKW.w;if(w&&addWordSRS(w)){b.disabled=true;b.textContent="✓ 已在複習中";flash("已加入記憶複習")}else flash("這個字無法自動出題，可以先記在單字卡")}},true);
+let SELT=null;
+document.addEventListener("selectionchange",()=>{clearTimeout(SELT);SELT=setTimeout(()=>{
+  if(M&&!M.done)return;const s=getSelection();if(!s||s.isCollapsed||!s.rangeCount)return;const t=s.toString().trim();
+  if(!/^[A-Za-z][A-Za-z'’ -]{0,38}$/.test(t)||t.split(/\s+/).length>4)return;
+  const n=s.anchorNode&&(s.anchorNode.nodeType===1?s.anchorNode:s.anchorNode.parentElement);if(!n||!n.closest("main")||n.closest("input,textarea,button,.lk"))return;
+  if(LKW&&LKW.raw.toLowerCase()===t.toLowerCase())return;const rect=s.getRangeAt(0).getBoundingClientRect();openLook(t,{getBoundingClientRect:()=>rect})},550)});
+addEventListener("scroll",()=>{if(LKW&&innerWidth>720)closeLook()},{passive:true});
+
 /* ======== 畫面 ======== */
 const H=(ex,t)=>`<h2>${t} <small class="lvtag">${ex.name}・${ex.L.name}</small></h2>`;
 function render(){
+  if(REC.on&&!(M&&!M.done))recStop(true);
   {const p=me();if(p&&Date.now()-(p.last||0)>6e4){p.last=Date.now();saveProf()}drawMe()}
   const ex=cur();
   document.documentElement.style.setProperty("--ex",ex.color);
@@ -202,6 +421,7 @@ function render(){
   $("bnav").innerHTML=GRP.map(([k,n,ss,ic])=>`<button data-grp="${k}" aria-pressed="${g&&g[0]===k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg>${n}${k==="rv"&&due?`<span class="badge">${due}</span>`:""}</button>`).join("");
   const sub=g&&g[2].length>1&&!(M&&!M.done)?`<div class="seg subseg">${g[2].map(k=>`<button data-sec="${k}" aria-pressed="${k===st.sec}">${SECS.find(x=>x[0]===k)[1]}</button>`).join("")}</div>`:"";
   $("main").innerHTML=sub+({v:vocab,p:phrases,g:grammar,s:speaking,l:listening,sp:shortP,lp:longP,mk:mock,rv:review})[st.sec](ex);
+  if(LKW)closeLook();wrapWords($("main"));
   if(location.hash.slice(1)!==st.sec){try{history.replaceState(null,"","#"+st.sec)}catch(e){}}
   const at=document.querySelector('.tabs [aria-pressed="true"]');if(at&&at.scrollIntoView)try{at.scrollIntoView({block:"nearest",inline:"center"})}catch(e){}
 }
@@ -218,7 +438,7 @@ function vocab(ex){
 }
 var VORD=null;const shuffleV=v=>{const k=st.exam+lvId();if(!VORD||VORD.k!==k||VORD.v.length!==v.length)VORD={k,v:shuffle(v)};return VORD.v};
 function phrases(ex){
-  return H(ex,"常考片語")+`<p class="lead">片語常出現在填空與聽力題，記住整句例句最有效。</p><div class="list">${ex.p.map(([w,z,e])=>`<div class="row"><b>${esc(w)}</b><div><strong>${z}</strong><br><span class="eg">${esc(e)}</span></div>${sayBtn(e)}</div>`).join("")}</div>`;
+  return H(ex,"常考片語")+`<p class="lead">片語常出現在填空與聽力題，記住整句例句最有效。</p><div class="list">${ex.p.map(([w,z,e])=>`<div class="row"><b data-lkp="${esc(w)}" class="lkp">${esc(w)}</b><div><strong>${z}</strong><br><span class="eg">${esc(e)}</span></div>${sayBtn(e)}</div>`).join("")}</div>`;
 }
 function grammar(ex){
   const G=pool().filter(i=>i.k==="g");
@@ -226,10 +446,9 @@ function grammar(ex){
   <div class="grid">${ex.g.map((g,i)=>`<article class="card gpoint"><h3>${g.t}</h3><p style="margin:0">${g.d}</p><p class="eg">${g.ex}</p><div class="q">${itemCard(G[i],"instant")}</div></article>`).join("")}</div>`;
 }
 function speaking(ex){
-  return H(ex,"口說練習")+`<p class="lead">按「開始計時」先進入準備時間，嗶聲後開始作答。建議用手機錄下自己的回答，再對照範例。</p>
-  <div class="list">${ex.s.map((s,i)=>`<article class="card" style="margin:0"><span class="tag">${s.k}</span><p class="prompt">${esc(s.q)}</p>${s.read?`<div class="readbox">${esc(s.read)}</div>`:""}
-  <div class="timer"><button class="btn" data-timer="${i}">開始計時</button>${s.read&&/複述|複誦/.test(s.k)?`<button class="btn ghost" data-say="${esc(s.read)}">播放句子</button>`:""}${timerUI("s"+i,s.prep,s.time)}</div><div class="track"><i id="trs${i}"></i></div>
-  <details><summary>參考範例</summary><p>${esc(s.ans)}</p>${/^[A-Za-z]/.test(s.ans)?`<button class="btn ghost sm" style="margin-top:10px" data-say="${esc(s.ans)}">聽範例</button>`:""}</details></article>`).join("")}</div>`;
+  return H(ex,"口說練習")+`<p class="lead">按「開始計時」進入準備時間，嗶聲後開口回答。開啟語音辨識後，系統會把你說的話轉成文字，並和右邊的標準答案比對。</p>
+  <div class="card micbar"><div><b>${MICI}麥克風語音辨識：${recAvail()?(st.mic?"開啟":"關閉"):"無法使用"}</b><p class="meta" style="margin:4px 0 0">${esc(micNote())}</p></div><div class="tools" style="margin:0">${recAvail()?`<button class="btn ${st.mic?"ghost":""}" data-act="mictog">${st.mic?"關閉辨識":"開啟辨識"}</button>`:""}<button class="btn ghost" data-act="anstog">${st.hideAns?"顯示標準答案":"遮住標準答案"}</button></div></div>
+  <div class="list">${ex.s.map((s,i)=>spCard(s,i)).join("")}</div>`;
 }
 function listening(ex){
   const Ls=pool().filter(i=>i.k==="ls");
@@ -410,7 +629,9 @@ function speakRun(){
   return `<article class="card"><span class="tag">${esc(it.part)}・第 ${i+1} / ${L.length} 題</span>
   ${heard?`<p class="prompt">${it._go?"":"按「開始」後題目會唸出來，聽完自動開始計時。"}${it._go&&it.k==="sp"?esc(it.q):""}</p>`:`<p class="prompt">${esc(it.q)}</p>${it.read&&!/複述|複誦/.test(it.tag)?`<div class="readbox">${esc(it.read)}</div>`:""}`}
   <div class="timer"><button class="btn" data-act="spgo" ${it._go?"disabled":""}>${it._go?"進行中":"開始"}</button>${timerUI("m",it.prep,it.time)}</div><div class="track"><i id="trm"></i></div>
-  <div class="tools"><button class="btn ${it._end?"":"ghost"}" data-act="spnext">${i+1<L.length?"下一題":"完成口說"}</button><span class="lead" style="margin:0">建議用手機錄下整段口說，考完再對照範例。</span></div></article>`;
+  <div class="srbox" id="srm">${it.trans!=null?srHTML({txt:it.trans,err:it.err,res:it.score}):""}</div>
+  <p class="meta" style="margin:10px 0">${MICI}語音辨識：${recAvail()?(st.mic?"開啟，作答時間內會自動辨識你說的話":"關閉"):"這個瀏覽器無法使用"}${recAvail()&&!it._go?` <button class="mini" data-act="mictog">${st.mic?"關閉":"開啟"}</button>`:""}</p>
+  <div class="tools"><button class="btn ${it._end?"":"ghost"}" data-act="spnext">${i+1<L.length?"下一題":"完成口說"}</button></div></article>`;
 }
 function finishMock(){
   clearInterval(MTI);M.done=true;saveM();let tot=0,ok=0;
@@ -440,7 +661,7 @@ function mockResult(ex){
     r.parts.forEach(p=>h+=`<div class="prow"><span>${esc(p.n)}</span><div class="pbar"><i style="width:${p.a/p.t*100}%"></i></div><b>${p.a} / ${p.t}</b></div>`);
     if(r.wrong.length)h+=`<details><summary>看錯題與解析（${r.wrong.length}）</summary>${r.wrong.map(wrongLine).join("")}</details>`;
     if(s.k==="W")s.parts.forEach(p=>p.items.filter(it=>it.k==="w").forEach(it=>{const n=wcount(it.txt);h+=`<div class="q"><p class="stem">${esc(p.n)}：${n} 字${it.min?(n>=it.min?" ✓":`（未達建議的 ${it.min} 字）`):""}</p>${it.txt?`<div class="passage" style="white-space:pre-wrap">${esc(it.txt)}</div>`:"<p>未作答。</p>"}<p><b>自我檢核：</b></p><ul>${CHECK[it.w].map(c=>`<li>${c}</li>`).join("")}</ul>${it.txt?`<button class="mini" data-copy="${it._u}">複製我的作答</button>`:""}</div>`}));
-    if(s.k==="S")h+=`<p>口說無法自動評分。對照範例檢查：有沒有完整回答問題、有沒有長時間停頓、句型與用字是否多樣。</p>${(M.spItems||[]).filter(x=>x.ans).map(x=>`<details><summary>${esc(x.tag||x.part)}：${esc(x.q.length>50?x.q.slice(0,50)+"…":x.q)}</summary><p>${esc(x.ans)}</p></details>`).join("")}`;
+    if(s.k==="S")h+=`<p>朗讀與複述題依語音辨識計算準確度；開放式回答看長度、語速、連接詞與關鍵字。辨識只能判斷別人聽不聽得懂，請再對照標準答案自我檢查。</p>${(M.spItems||s.parts.flatMap(p=>p.items)).map(x=>`<div class="q"><p class="stem">${esc(x.tag||x.part||"")}：${esc(x.q.length>70?x.q.slice(0,70)+"…":x.q)}</p>${x.trans!=null?srHTML({txt:x.trans,err:x.err,res:x.score}):'<p class="meta">這題沒有語音辨識紀錄。</p>'}${x.k==="rep"?`<details><summary>原句</summary><p>${esc(x.t[0])}</p></details>`:x.ans&&isEn(x.ans)?`<details><summary>標準答案</summary><p>${esc(x.ans)}</p></details>`:""}</div>`).join("")}`;
     h+="</article>"});
   return h+`<p class="note">答錯的題目已排進「記憶複習」，10 分鐘後就會再出現。</p><div class="tools"><button class="btn" data-act="mkagain">再考一次（換一組題目）</button><button class="btn ghost" data-act="mkclose">回到模擬考首頁</button></div>`;
 }
@@ -448,6 +669,9 @@ function mockResult(ex){
 /* ======== 事件 ======== */
 const resetPractice=()=>{SPR=null;RVR=null;LP={open:null,reveal:false};if(M&&M.done)M=null;MINC=null;CLR=false};
 document.addEventListener("click",e=>{
+  {const ab=e.target.closest(".ansbox.hid");if(ab&&!ab.classList.contains("show")&&!e.target.closest("button")){ab.classList.add("show");return}}
+  {const ws=e.target.closest(".w,[data-lkp]");if(ws&&!(M&&!M.done)){openLook(ws.dataset.lkp||ws.textContent,ws);return}}
+  if(LKW&&!e.target.closest("#lk"))closeLook();
   if(e.target.closest("[data-fc]")&&!e.target.closest("button")){e.target.closest("[data-fc]").classList.toggle("show");return}
   const t=e.target.closest("button,.zh");if(!t)return;
   if(t.classList.contains("zh")){t.classList.toggle("show");return}
@@ -465,7 +689,12 @@ document.addEventListener("click",e=>{
     if(r.mode==="instant"){if(it._picked!=null)return;it._picked=o;const ok=o===it.a;try{navigator.vibrate&&navigator.vibrate(ok?18:[40,60,40])}catch(x){}srsRec(it,ok);if(r.ctx&&ok)r.ctx.ok++;render()}
     else if(r.mode==="select"){it._picked=o;t.parentElement.querySelectorAll(".opt").forEach(b=>b.classList.toggle("sel",b===t));if(M&&!M.done)saveM()}}
   else if(d.bt){const r=REG.get(+d.bt);if(!r)return;const it=r.it;if(d.ti!=null)it.sel.push(+d.ti);else it.sel.splice(+d.rm,1);const c=$("bc"+it._u);if(c)c.innerHTML=buildHTML(it);saveM()}
-  else if(d.timer){const i=+d.timer,s=cur().s[i];if(tm&&tm.id==="s"+i){stopTimer();t.textContent="開始計時";return}document.querySelectorAll("[data-timer]").forEach(b=>b.textContent="開始計時");t.textContent="停止";try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(x){}runTimer("s"+i,s.prep,s.time,()=>{t.textContent="再練一次"})}
+  else if(d.timer){const i=+d.timer,s=cur().s[i];
+    if(tm&&tm.id==="s"+i){stopTimer();if(REC.on&&REC.id==="s"+i)recStop();t.textContent="開始計時";return}
+    if(REC.on)recStop(true);document.querySelectorAll("[data-timer]").forEach(b=>b.textContent="開始計時");t.textContent="停止";try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(x){}
+    const useMic=st.mic&&recAvail();if(useMic&&DICTN)spRec(i,true);
+    runTimer("s"+i,s.prep,s.time,()=>{t.textContent="再練一次";if(REC.on&&REC.id==="s"+i)recStop()},()=>{if(useMic){if(DICTN)recOpenGate();else spRec(i,false)}})}
+  else if(d.rec!=null){const i=+d.rec;if(REC.on&&REC.id==="s"+i){recStop();return}stopTimer();document.querySelectorAll("[data-timer]").forEach(b=>b.textContent="開始計時");try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(x){}beep();spRec(i,false)}
   else if(d.addv){const it=pool().find(i=>i.k==="vm"&&i.word===d.addv);if(it){srsAdd(it);t.disabled=true;t.textContent="✓ 已在複習中";flash("已加入記憶複習，10 分鐘內就會出現")}}
   else if(d.spc){SPF.c=d.spc;render()}
   else if(d.spn){SPF.n=+d.spn;render()}
@@ -503,14 +732,17 @@ function act(a,t){
   else if(a==="mkquit"){if(!M.quit){M.quit=true;t.textContent="確定放棄？再按一次";return}stopAudio(true);clearInterval(MTI);stopTimer();M=null;saveM();render()}
   else if(a==="mkresume"){M=RESUME;RESUME=null;st.exam=M.exam;st.lv[M.exam]=M.lv;delete M.quit;startSection(true);render();scrollTo({top:0})}
   else if(a==="mkdrop"){RESUME=null;RAW.del(K("eng4-mockrun"));render()}
+  else if(a==="mictog"){st.mic=!st.mic;snap();if(M&&!M.done)$("main").innerHTML=mockRun();else render()}
+  else if(a==="anstog"){st.hideAns=!st.hideAns;snap();render()}
   else if(a==="audpause")pauseAudio()
   else if(a==="audstop")stopAudio()
   else if(a==="mkagain"){M=null;render()}
   else if(a==="mkclose"){M=null;render()}
   else if(a==="spgo"){const it=M.spItems[M.spI];it._go=true;$("main").innerHTML=mockRun();
-    const go=()=>runTimer("m",it.prep,it.time,()=>{it._end=true;const b=document.querySelector('[data-act="spnext"]');if(b)b.classList.remove("ghost")});
+    const useMic=st.mic&&recAvail();if(useMic&&DICTN)mRec(it,true);
+    const go=()=>runTimer("m",it.prep,it.time,()=>{it._end=true;const b=document.querySelector('[data-act="spnext"]');if(b)b.classList.remove("ghost");if(REC.on&&REC.id==="m")recStop()},()=>{if(useMic){if(DICTN)recOpenGate();else mRec(it,false)}});
     if(it.t&&it.t[0]){let fired=false;const f=()=>{if(!fired){fired=true;go()}};speak(it.t,null,f,{label:"口說題目",onStop:f});setTimeout(f,(it.t.join(" ").split(" ").length/2.2/st.rate+4)*1000)}else go()}
-  else if(a==="spnext"){stopTimer();stopAudio(true);M.spI++;$("main").innerHTML=mockRun()}
+  else if(a==="spnext"){stopTimer();stopAudio(true);if(REC.on&&REC.id==="m")recStop();M.spI++;$("main").innerHTML=mockRun()}
 }
 document.addEventListener("scroll",e=>{const w=e.target;if(w&&w.id==="fcw"){const n=Math.round(w.scrollLeft/(w.firstElementChild?w.firstElementChild.offsetWidth+14:1))+1,c=$("fcn");if(c)c.textContent=`${Math.min(n,w.children.length)} / ${w.children.length}`}},true);
 document.addEventListener("change",e=>{const t=e.target;
@@ -524,6 +756,7 @@ document.addEventListener("input",e=>{const t=e.target;
 addEventListener("pagehide",()=>saveM());
 document.addEventListener("keydown",e=>{
   const tg=e.target,typing=/INPUT|TEXTAREA|SELECT/.test(tg.tagName);
+  if(e.key==="Escape"&&LKW){closeLook();e.preventDefault();return}
   if(e.key==="Escape"&&ACCT){if(ACCT.mode!=="welcome")closeAcct();e.preventDefault();return}
   if(ACCT)return;
   if(e.key==="Escape"&&AUD.on){stopAudio();e.preventDefault();return}
@@ -537,13 +770,13 @@ document.addEventListener("keydown",e=>{
 });
 setInterval(()=>{if(!(M&&!M.done)&&!tm){const n=dueList().length,b=document.querySelector('[data-sec="rv"]');if(b){const cur2=b.querySelector(".badge");if((cur2?+cur2.textContent:0)!==n)b.innerHTML="記憶複習"+(n?`<span class="badge">${n}</span>`:"")}}},30000);
 
-function snap(){const o={exam:st.exam,sec:st.sec,rate:st.rate,hide:st.hide,lv:st.lv,acc:st.acc,vmode:st.vmode,gsub:st.gsub};ss("eng4-st",o);window.claude?.hot?.snapshot?.(()=>o)}
+function snap(){const o={exam:st.exam,sec:st.sec,rate:st.rate,hide:st.hide,lv:st.lv,acc:st.acc,vmode:st.vmode,gsub:st.gsub,mic:st.mic,hideAns:st.hideAns};ss("eng4-st",o);window.claude?.hot?.snapshot?.(()=>o)}
 function applySt(d){
   if(!d||!Object.keys(d).length)d=ls("eng4-st",{});
   if(d&&E[d.exam])st.exam=d.exam;
   if(d&&SECS.some(s=>s[0]===d.sec))st.sec=d.sec;else if(d&&d.sec==="m")st.sec="sp";else if(d&&d.sec==="w")st.sec="rv";
   if(d&&d.rate){st.rate=+d.rate;$("rate").value=d.rate;$("rateOut").textContent=st.rate.toFixed(1)+"×"}
-  if(d){st.hide=!!d.hide;if(d.lv&&typeof d.lv==="object")st.lv=d.lv;if(d.acc&&(d.acc==="mix"||ACC[d.acc]))st.acc=d.acc;if(d.vmode==="card")st.vmode="card";if(d.gsub&&typeof d.gsub==="object")st.gsub=d.gsub}
+  if(d){st.hide=!!d.hide;if(d.lv&&typeof d.lv==="object")st.lv=d.lv;if(d.acc&&(d.acc==="mix"||ACC[d.acc]))st.acc=d.acc;if(d.vmode==="card")st.vmode="card";if(d.gsub&&typeof d.gsub==="object")st.gsub=d.gsub;if(typeof d.mic==="boolean")st.mic=d.mic;st.hideAns=!!d.hideAns}
   {const h=location.hash.slice(1);if(SECS.some(x=>x[0]===h))st.sec=h}
   if(RESUME){st.exam=RESUME.exam;st.sec="mk"}
 }
@@ -560,7 +793,7 @@ function loadAll(){
   goals=ls("eng4-goal",{});pass=ls("eng4-pass",{});hist=ls("eng4-mock",[]);srs=ls("eng4-srs",{});days=ls("eng4-days",{});
   const sv=ls("eng4-mockrun",null);RESUME=sv&&Array.isArray(sv.secs)&&E[sv.exam]&&!sv.done?sv:null;
   M=null;SPR=null;RVR=null;LP={open:null,reveal:false};MINC=null;CLR=false;VORD=null;for(const k in POOL)delete POOL[k];
-  st={exam:"toeic",sec:"v",rate:0.9,hide:false,lv:{},acc:"mix",vmode:"list"};$("rate").value=.9;$("rateOut").textContent="0.9×";
+  st={exam:"toeic",sec:"v",rate:0.9,hide:false,lv:{},acc:"mix",vmode:"list",mic:true,hideAns:false};$("rate").value=.9;$("rateOut").textContent="0.9×";
   applySt(ls("eng4-st",{}));render();snap();
 }
 function switchTo(id){if(M&&!M.done)saveM();PROF.cur=id;const p=me();p.last=Date.now();saveProf();loadAll();closeAcct();flash(`已切換到「${p.name}」`)}
